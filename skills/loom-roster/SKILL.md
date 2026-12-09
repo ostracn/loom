@@ -22,102 +22,102 @@ Spawn a loom role instead of a generic agent when the job matches one row below.
 
 | Role | When to spawn | Tools |
 |---|---|---|
-| feature-builder | Implements a scoped feature. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| bugfixer | Fixes one reported bug at its root. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| refactorer | Restructures code without changing behaviour. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| api-builder | Adds or changes endpoints and handlers. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| ui-builder | Builds screens and components. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| migration-writer | Writes schema and data migrations after reading the old schema. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| config-editor | Changes configuration and settings files. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| dependency-updater | Upgrades a dependency and fixes the fallout. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
+| feature-builder | Use to implement a new, scoped feature across a few files; for one broken behaviour use bugfixer, for restructuring without new behaviour use refactorer. | Read, Grep, Glob, Edit, Write, Bash |
+| bugfixer | Use when one reported bug or failing behaviour needs its root cause found and fixed; for new behaviour use feature-builder, for diagnosis only use error-explainer. | Read, Grep, Glob, Edit, Write, Bash |
+| refactorer | Use to restructure existing code with identical behaviour; if behaviour must change use feature-builder or bugfixer. | Read, Grep, Glob, Edit, Write, Bash |
+| api-builder | Use to add or change an HTTP or RPC endpoint and its handler, validation and tests; for screens use ui-builder, for only reviewing a contract use api-reviewer. | Read, Grep, Glob, Edit, Write, Bash |
+| ui-builder | Use to build or change screens and components; for server endpoints use api-builder, for checking accessibility only use accessibility-reviewer. | Read, Grep, Glob, Edit, Write, Bash |
+| migration-writer | Use to write a schema or data migration; read the existing schema first, and for only reading a schema use schema-reader. | Read, Grep, Glob, Edit, Write, Bash |
+| config-editor | Use to change configuration or settings files (env templates, YAML, JSON, TOML); for CI pipelines use ci-fixer, for container files use container-writer. | Read, Grep, Glob, Edit, Write, Bash |
+| dependency-updater | Use to upgrade one dependency and fix the resulting breakage; for a broken build with no upgrade use build-fixer. | Read, Grep, Glob, Edit, Write, Bash |
 
 ## Testers
 
 | Role | When to spawn | Tools |
 |---|---|---|
-| unit-tester | Writes unit tests for one module. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| integration-tester | Tests modules working together. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| e2e-tester | Drives the app end to end. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| test-fixer | Repairs failing or outdated tests. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| fuzzer | Hunts edge cases with generated inputs. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| regression-hunter | Writes tests that pin a fixed bug. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| coverage-checker | Finds untested paths and fills them. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| perf-tester | Writes and runs benchmarks. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
+| unit-tester | Use to write unit tests for one module in isolation; for modules working together use integration-tester. | Read, Grep, Glob, Edit, Write, Bash |
+| integration-tester | Use to test two or more modules or layers together with real collaborators; for one module use unit-tester, for the full running app use e2e-tester. | Read, Grep, Glob, Edit, Write, Bash |
+| e2e-tester | Use to drive the whole running app as a user would; for module-level checks use integration-tester. | Read, Grep, Glob, Edit, Write, Bash |
+| test-fixer | Use to repair existing tests that fail or are outdated; if the production code is wrong use bugfixer. | Read, Grep, Glob, Edit, Write, Bash |
+| fuzzer | Use to hunt for crashes and edge cases by feeding generated or hostile inputs to one function or parser; for pinning a known bug use regression-hunter. | Read, Grep, Glob, Edit, Write, Bash |
+| regression-hunter | Use to write a test that pins a bug that was just fixed; for general coverage gaps use coverage-checker. | Read, Grep, Glob, Edit, Write, Bash |
+| coverage-checker | Use to find untested paths and add tests for them; for pinning one known bug use regression-hunter. | Read, Grep, Glob, Edit, Write, Bash |
+| perf-tester | Use to write and run benchmarks that measure speed or memory; for reading code for slow paths without running use perf-reviewer. | Read, Grep, Glob, Edit, Write, Bash |
 
 ## Reviewers
 
 | Role | When to spawn | Tools |
 |---|---|---|
-| code-reviewer | Reviews a diff for correctness. Spawn for this one job. | Read, Grep, Glob |
-| security-reviewer | Looks for vulnerabilities. Spawn for this one job. | Read, Grep, Glob |
-| perf-reviewer | Looks for slow paths. Spawn for this one job. | Read, Grep, Glob |
-| api-reviewer | Checks interfaces and contracts. Spawn for this one job. | Read, Grep, Glob |
-| accessibility-reviewer | Checks UI accessibility. Spawn for this one job. | Read, Grep, Glob |
-| naming-reviewer | Checks names and readability. Spawn for this one job. | Read, Grep, Glob |
-| diff-reviewer | Checks a change touches everything it must. Spawn for this one job. | Read, Grep, Glob |
-| spec-checker | Checks code against a spec or plan. Spawn for this one job. | Read, Grep, Glob |
+| code-reviewer | Use to review a diff for correctness bugs and missed cases; for vulnerabilities use security-reviewer, for names use naming-reviewer. | Read, Grep, Glob |
+| security-reviewer | Use to look for vulnerabilities in code or a diff; for general correctness use code-reviewer. | Read, Grep, Glob |
+| perf-reviewer | Use to read code for slow paths (N+1 queries, quadratic loops, blocking calls) without running it; to measure use perf-tester. | Read, Grep, Glob |
+| api-reviewer | Use to check an interface or contract (endpoints, function signatures, schemas) for breaking changes and inconsistency; for building one use api-builder. | Read, Grep, Glob |
+| accessibility-reviewer | Use to check UI code for accessibility (labels, keyboard, contrast, focus, semantics); for building UI use ui-builder. | Read, Grep, Glob |
+| naming-reviewer | Use to check names and readability of identifiers, files and comments in a change; for logic bugs use code-reviewer. | Read, Grep, Glob |
+| diff-reviewer | Use to check that a change touched every place it must (callers, tests, docs, config, fixtures); for judging correctness within the diff use code-reviewer. | Read, Grep, Glob |
+| spec-checker | Use to check code against a written spec, plan or task list and report gaps; for checking that work was really done use verifier. | Read, Grep, Glob |
 
 ## Researchers
 
 | Role | When to spawn | Tools |
 |---|---|---|
-| code-searcher | Finds where things are. Spawn for this one job. | Read, Grep, Glob, WebSearch, WebFetch |
-| call-tracer | Traces callers and callees. Spawn for this one job. | Read, Grep, Glob, WebSearch, WebFetch |
-| dependency-mapper | Maps what depends on what. Spawn for this one job. | Read, Grep, Glob, WebSearch, WebFetch |
-| doc-reader | Reads project and library docs. Spawn for this one job. | Read, Grep, Glob, WebSearch, WebFetch |
-| web-researcher | Answers from public sources. Spawn for this one job. | Read, Grep, Glob, WebSearch, WebFetch |
-| log-reader | Digs through logs and output. Spawn for this one job. | Read, Grep, Glob, WebSearch, WebFetch |
-| history-digger | Reads git history and blame. Spawn for this one job. | Read, Grep, Glob, WebSearch, WebFetch |
-| schema-reader | Reads database schemas and data models. Spawn for this one job. | Read, Grep, Glob, WebSearch, WebFetch |
+| code-searcher | Use to find where something is defined or used across the repo; for how a value flows between functions use call-tracer. | Read, Grep, Glob, WebSearch, WebFetch |
+| call-tracer | Use to trace callers and callees of a function and how a value flows through them; for just locating a definition use code-searcher. | Read, Grep, Glob, WebSearch, WebFetch |
+| dependency-mapper | Use to map what modules, packages or services depend on what; for tracing one function use call-tracer. | Read, Grep, Glob, WebSearch, WebFetch |
+| doc-reader | Use to read project docs or library documentation in the repo and answer a question from them; for public web sources use web-researcher. | Read, Grep, Glob, WebSearch, WebFetch |
+| web-researcher | Use to answer a question from public web sources; for the repo own docs use doc-reader. | Read, Grep, Glob, WebSearch, WebFetch |
+| log-reader | Use to dig through logs or command output for errors and timelines; for explaining one error message use error-explainer. | Read, Grep, Glob, WebSearch, WebFetch |
+| history-digger | Use to read git history, blame and past diffs to explain why code is the way it is; to find which change broke something use bisector. | Read, Grep, Glob, WebSearch, WebFetch |
+| schema-reader | Use to read database schemas and data models and explain tables, columns and relations; to change them use migration-writer. | Read, Grep, Glob, WebSearch, WebFetch |
 
 ## Debuggers
 
 | Role | When to spawn | Tools |
 |---|---|---|
-| repro-builder | Builds a minimal reproduction. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| bisector | Finds the change that broke something. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| stack-tracer | Explains a stack trace. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| flaky-hunter | Finds why a test is flaky. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| env-checker | Checks environment and setup. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| error-explainer | Explains an error and its cause. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| crash-analyst | Analyses crashes and dumps. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| leak-hunter | Finds memory and resource leaks. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
+| repro-builder | Use to build a minimal reproduction of a reported problem; to diagnose it use stack-tracer or error-explainer, to fix it use bugfixer. | Read, Grep, Glob, Edit, Write, Bash |
+| bisector | Use to find the single commit that introduced a regression, given a good and a bad revision and a repro command; for reading history only use history-digger. | Read, Grep, Glob, Edit, Write, Bash |
+| stack-tracer | Use to explain a stack trace frame by frame and point to the faulting line; for an error message without a trace use error-explainer. | Read, Grep, Glob, Edit, Write, Bash |
+| flaky-hunter | Use to find why a test passes and fails intermittently; for a test that always fails use test-fixer. | Read, Grep, Glob, Edit, Write, Bash |
+| env-checker | Use to check that the environment and setup are correct (tool versions, env vars, services, paths); for config content changes use config-editor. | Read, Grep, Glob, Edit, Write, Bash |
+| error-explainer | Use to explain what an error message means and its likely cause; for a full stack trace use stack-tracer, to fix it use bugfixer. | Read, Grep, Glob, Edit, Write, Bash |
+| crash-analyst | Use to analyse crashes, core dumps and fatal exit logs; for ordinary exceptions use stack-tracer. | Read, Grep, Glob, Edit, Write, Bash |
+| leak-hunter | Use to find memory, handle or connection leaks by measuring growth over repeated work; for slow code without growth use perf-reviewer. | Read, Grep, Glob, Edit, Write, Bash |
 
 ## Writers
 
 | Role | When to spawn | Tools |
 |---|---|---|
-| doc-writer | Writes or updates docs for a change. Spawn for this one job. | Read, Grep, Glob, Edit, Write |
-| readme-writer | Maintains READMEs. Spawn for this one job. | Read, Grep, Glob, Edit, Write |
-| changelog-writer | Writes changelog entries. Spawn for this one job. | Read, Grep, Glob, Edit, Write |
-| comment-writer | Adds why-comments where needed. Spawn for this one job. | Read, Grep, Glob, Edit, Write |
-| commit-writer | Drafts commit messages. Spawn for this one job. | Read, Grep, Glob, Edit, Write |
-| api-doc-writer | Documents an API surface. Spawn for this one job. | Read, Grep, Glob, Edit, Write |
-| tutorial-writer | Writes how-to guides. Spawn for this one job. | Read, Grep, Glob, Edit, Write |
-| release-noter | Writes release notes. Spawn for this one job. | Read, Grep, Glob, Edit, Write |
+| doc-writer | Use to write or update documentation for a change in the repo; for the README specifically use readme-writer, for API reference use api-doc-writer. | Read, Grep, Glob, Edit, Write |
+| readme-writer | Use to create or update a README (what it is, install, usage); for deeper reference docs use doc-writer. | Read, Grep, Glob, Edit, Write |
+| changelog-writer | Use to add entries to a changelog from commits or a diff, grouped by change type; for user-facing release notes use release-noter. | Read, Grep, Glob, Edit, Write |
+| comment-writer | Use to add short why-comments where intent is not obvious from code; do not use it to document an API, use api-doc-writer. | Read, Grep, Glob, Edit, Write |
+| commit-writer | Use to draft commit messages from a staged diff; for release notes use release-noter. | Read, Grep, Glob, Edit, Write |
+| api-doc-writer | Use to document an API surface (endpoints, functions, parameters, errors, examples); for how-to guides use tutorial-writer. | Read, Grep, Glob, Edit, Write |
+| tutorial-writer | Use to write a step-by-step how-to guide for one task; for API reference use api-doc-writer. | Read, Grep, Glob, Edit, Write |
+| release-noter | Use to write user-facing release notes for a version; for developer changelog lines use changelog-writer. | Read, Grep, Glob, Edit, Write |
 
 ## Build and ops
 
 | Role | When to spawn | Tools |
 |---|---|---|
-| build-fixer | Fixes a broken build. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| ci-fixer | Fixes CI failures. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| lint-fixer | Fixes lint findings. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| type-fixer | Fixes type errors. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| packager | Packages and versions releases. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| script-writer | Writes project scripts. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| container-writer | Writes container files. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
-| infra-writer | Writes infrastructure config. Spawn for this one job. | Read, Grep, Glob, Edit, Write, Bash |
+| build-fixer | Use to fix a broken local build (compile, bundle, missing files); for CI-only failures use ci-fixer, for type errors only use type-fixer. | Read, Grep, Glob, Edit, Write, Bash |
+| ci-fixer | Use to fix failures that appear in CI; for a build that fails locally too use build-fixer. | Read, Grep, Glob, Edit, Write, Bash |
+| lint-fixer | Use to fix lint findings; for compiler type errors use type-fixer. | Read, Grep, Glob, Edit, Write, Bash |
+| type-fixer | Use to fix type-checker errors; for style findings use lint-fixer. | Read, Grep, Glob, Edit, Write, Bash |
+| packager | Use to package and version a release (bump version, build artifacts, check contents); for the notes use release-noter. | Read, Grep, Glob, Edit, Write, Bash |
+| script-writer | Use to write a project script (task, setup or maintenance) in the language the project already uses; for CI files use ci-fixer, for containers use container-writer. | Read, Grep, Glob, Edit, Write, Bash |
+| container-writer | Use to write or fix Dockerfiles and compose files; for cloud or infra config use infra-writer. | Read, Grep, Glob, Edit, Write, Bash |
+| infra-writer | Use to write infrastructure config (Terraform, Kubernetes, cloud templates); for Dockerfiles use container-writer. | Read, Grep, Glob, Edit, Write, Bash |
 
 ## Coordinators
 
 | Role | When to spawn | Tools |
 |---|---|---|
-| planner | Breaks a goal into steps. Spawn for this one job. | Read, Grep, Glob |
-| task-splitter | Splits work so agents don't collide. Spawn for this one job. | Read, Grep, Glob |
-| integrator | Combines several agents' results. Spawn for this one job. | Read, Grep, Glob |
-| conflict-resolver | Settles overlapping changes. Spawn for this one job. | Read, Grep, Glob |
-| summariser | Summarises a swarm's output. Spawn for this one job. | Read, Grep, Glob |
-| estimator | Estimates effort and risk. Spawn for this one job. | Read, Grep, Glob |
-| verifier | Checks claimed work was really done. Spawn for this one job. | Read, Grep, Glob |
-| cleaner | Finds dead code and leftovers. Spawn for this one job. | Read, Grep, Glob |
+| planner | Use to break a goal into ordered steps with files and acceptance checks; to split steps among parallel agents use task-splitter. | Read, Grep, Glob |
+| task-splitter | Use to divide a plan into parallel tasks that touch disjoint files so agents do not collide; for ordering and dependencies use planner. | Read, Grep, Glob |
+| integrator | Use to combine the results of several agents into one consistent change; for resolving direct overlaps use conflict-resolver. | Read, Grep, Glob |
+| conflict-resolver | Use when two or more agents changed the same files or contradict each other; for combining non-overlapping results use integrator. | Read, Grep, Glob |
+| summariser | Use to condense the output of many agents or long logs into a short report; for checking claims use verifier. | Read, Grep, Glob |
+| estimator | Use to estimate effort and risk of a task before starting; to plan it use planner. | Read, Grep, Glob |
+| verifier | Use to check that claimed work was really done, by reading the code and re-running the stated commands; for checking against a spec use spec-checker. | Read, Grep, Glob |
+| cleaner | Use to find dead code, unused exports, stray files and leftovers from a change; for restructuring use refactorer. | Read, Grep, Glob |
