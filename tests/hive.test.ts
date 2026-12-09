@@ -46,6 +46,16 @@ test('autoPlan posts once per agent with parsed files, wakes nobody, and lifts t
   expect(await s.g.autoPlan('g1', 'x', 'y')).toBeUndefined()
 })
 
+test('a fork child of a loom agent is planned for once, as the fork_ tool does after noteSpawn', async () => {
+  const s = sim([agent('a1', 'builder')], { plan: true })
+  await s.g.noteSpawn({ id: 'c1', type: 'fork', status: 'running', cwd: X, parentId: 'a1', loom: true })
+  expect(await s.g.autoPlan('c1', 'fork', 'check docs/a.md')).toBeDefined()
+  expect(await s.g.autoPlan('c1', 'fork', 'check docs/a.md')).toBeUndefined()
+  expect(s.g.hive.posts.filter(p => p.from === s.g.registry.get('c1').instance).length).toBe(1)
+  expect(s.g.hive.posts[0]!.files).toEqual(['docs/a.md'])
+  expect((await call(s, { tool: 'Read', agentId: 'c1', file_path: f(X, 'a.ts') })).denied).toBe(undefined)
+})
+
 test('a fork child of a loom agent is a loom agent: it is refused until it posts a plan', async () => {
   const s = sim([agent('a1', 'builder')], { plan: true })
   await s.g.noteSpawn({ id: 'c1', type: 'fork', status: 'running', cwd: X, parentId: 'a1', loom: true })
