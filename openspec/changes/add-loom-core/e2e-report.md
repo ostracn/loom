@@ -47,3 +47,30 @@ Exit 0, 59 records: tool 23, claim 12, message 3, deny 1, turn 12, agent 12, ses
 ## Addendum: notice delivery
 
 Change notices were delivered as tool-result context and acted on. In run 1 a role replied: "A loom notice says feature-builder#1 changed src/math.js since my read, so I will re-read it before editing." The main thread also relayed notice content (claims and versions) in its summary.
+
+
+## Acceptance run (interactive session, Code Mode off)
+
+A regular `claude --model haiku --plugin-dir <loom>` session in a scratch repo with a second worktree, driven from a terminal multiplexer. One prompt spawned three agents (two feature-builders, one code-reviewer) and had main edit alongside them.
+
+| Criterion | Evidence |
+| --- | --- |
+| Claim per file, per agent; denial names the holder | Main's Edit on src/util.js: "is claimed by feature-builder#2 (last write 26s ago). Do not edit it; message the holder with loom_send…" |
+| Explicit release | feature-builder#1 called loom_release on src/math.js: "Released …src/math.js" |
+| Release by idle timeout | Main was told feature-builder#2 released src/util.js after going idle |
+| Versions, diff, stale-read block | Main's Edit after an outside append: "changed since you read it: you saw v2, it is now v3 (last change by outside). Changes v2 to v3: @@ line 8 @@ +// outside" |
+| Notices of peers' changes | feature-builder#1 reported loom notices for the outside change to math.js and feature-builder#2's change to util.js |
+| Separate worktrees | Main's Edit of loom-acc-wt/other/src/util.js went through while util.js was claimed in the first worktree |
+| Swarm discussion | code-reviewer#1's announcement went to main and both feature-builders; its direct message went to main; both feature-builders woke on the announcement |
+| Rules block at spawn | feature-builder#1 quoted the `<!-- loom-rules -->` block "from its task prompt"; main confirmed it never wrote it |
+| Role-specific tools | code-reviewer#1 listed Read, Grep, Glob, SendMessage and the loom message tools, with no Edit or Write, and could not edit |
+| Spawns in the pane, not the chat | Each spawn row read "loom: feature-builder#1 running (see /loom)"; the pane opened by itself on the first spawn |
+| Mailbox: announcements and direct messages only | Mailbox showed "announce code-reviewer#1: …" and "direct code-reviewer#1 -> main: …"; no claim traffic. The run found the host's teammate idle reports there too, fixed in 1229187 and rechecked live |
+| Metrics, no prompts | Metrics tab: subagents 3, peak 3, wall, turns 13, steps 31, tool calls 22, tokens and cache, costs marked as estimates, claims 3, denied 2, messages 4, plus a row per instance with main included |
+| Error log | Errors tab: "No errors." (the unseen badge was checked in run 2) |
+| Keyboard | ctrl+x then Tab gives the pane the keys, and hotkeys 1–4 switch tabs |
+| Session record | .loom/logs/<session>.0.jsonl: 46 records (tool, claim, turn, announce, direct, stale, session); the session line has reason, agents 3, spawnsByRole, turns 13, deniedClaim 1, deniedStale 1, mainCostUsd and rateLimits, and no prompt text |
+
+Tests: plugin tests 92 pass, npm test 14 pass, tsc clean.
+
+Still open: three background spawns in one message still draw the host's "3 background agents launched" row with one line per agent beneath it. The author field in the manifest and the marketplace OWNER placeholder are unset. Most of the 64 roles were not exercised live.
