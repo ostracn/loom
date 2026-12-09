@@ -48,9 +48,9 @@ test('loom tools: announce reports honest delivery, spoofed from is ignored, rel
     return e.to === 'b2' ? { isDelivered: false as const, reason: 'refused' } : { isDelivered: true as const }
   })
   await $.session.start({ cwd: '/wt/q', surface: 'terminal', isInteractive: true })
-  const r: any = await ($.tool.call as any)({ tool: 'mcp__loom__loom_post', kind: 'finding', text: 'I am main', from: 'main', agentId: 'b1' })
+  const r: any = await ($.tool.call as any)({ tool: 'mcp__loom__loom_post', kind: 'question', text: 'I am main', from: 'main', agentId: 'b1' })
   expect(String(r.result ?? r.text)).toContain('Not delivered to 1: tester#1 (refused)')
-  expect(sent[0].text).toContain('finding from builder#1')
+  expect(sent[0].text).toContain('question from builder#1')
   const rel: any = await ($.tool.call as any)({ tool: 'mcp__loom__loom_release', path: '/wt/q/a.ts', agentId: 'b2' })
   expect(String(rel.deny ?? rel.text)).toContain('no claim')
 })

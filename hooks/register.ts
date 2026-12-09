@@ -145,6 +145,9 @@ async function loomTool($: any, e: any, name: string) {
   return { result: r.text }
 }
 
+// A teammate cannot fork under itself: the host's refusal, thrown or returned as a deny string, says so.
+export const isTeammateRefusal = (reason: string) => /teammate/i.test(reason)
+
 // A child under the caller: a roster role, or a fork of the caller. The engine's refusal (nesting depth included) comes back as the denial.
 async function fork($: any, id: string | undefined, e: any) {
   const task = String(e.task ?? '').trim()
@@ -171,7 +174,7 @@ async function fork($: any, id: string | undefined, e: any) {
     r = first.x
     if (first.why) {
       // A teammate cannot fork under itself: let the host own the child at top level and keep the loom tree link ourselves.
-      if (!id || !me.isLoom || !/teammate/i.test(first.why)) return { deny: `loom: could not fork: ${first.why}` }
+      if (!id || !me.isLoom || !isTeammateRefusal(first.why)) return { deny: `loom: could not fork: ${first.why}` }
       const type = 'loom:' + me.role
       const again = await spawn(undefined, type, withRules(task, type, digest))
       if (again.why) return { deny: `loom: could not fork: ${first.why}; retry without a parent: ${again.why}` }

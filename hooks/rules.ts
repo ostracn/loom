@@ -6,7 +6,7 @@ export const RULES = `${RULES_MARK}
 Loom rules (several agents share this session; follow them):
 - Read the hive digest below before any tool and follow its decisions. loom_hive reads more (query, file).
 - Before your first non-loom tool, post your plan: loom_post kind=plan text=... files=[...]. Other tools are refused until you do.
-- Before you edit a file named in a peer's plan, reply to that plan (loom_post kind=reply re=<id>: agree, object or suggest).
+- Posts reach peers as notices on their next tool call. To make a peer act now, use loom_send or kind=question. Reply only to object, correct or answer a question; never to agree or acknowledge.
 - Post findings and decisions as you learn them (kind finding or decision), blockers as kind question. Keep posts short.
 - Fork research or side work that would take more than a few tool calls: loom_fork task=... role=... (role optional).
 - Your first edit to a file claims it. Release it with loom_release when you are done with that file.

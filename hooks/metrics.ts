@@ -32,6 +32,7 @@ export type AgentM = {
   sent: number
   received: number
   posts: number
+  wakes: number
   firstToolMs?: number
   toolMsList: number[]
   files: Set<string>
@@ -61,6 +62,8 @@ export type SessionTotals = {
   sent: number
   received: number
   posts: number
+  wakes: number
+  turnsPerAgent: number
   postsByKind: Record<string, number>
   forks: number
   changedFiles: number
@@ -116,7 +119,7 @@ export class Metrics {
   ensure(who: { id: string; role: string; instance: string; worktree: string }, now: number): AgentM {
     let m = this.agents.get(who.id)
     if (!m) {
-      m = { id: who.id, role: who.role, instance: who.instance, worktree: who.worktree, startedAt: now, status: 'running', activeMs: 0, turns: 0, turnMaxMs: 0, turnMs: [], steps: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUnknown: true, toolCalls: {}, toolErrors: 0, toolMs: 0, claims: 0, deniedClaim: 0, deniedStale: 0, deniedPlan: 0, sent: 0, received: 0, posts: 0, toolMsList: [], files: new Set() }
+      m = { id: who.id, role: who.role, instance: who.instance, worktree: who.worktree, startedAt: now, status: 'running', activeMs: 0, turns: 0, turnMaxMs: 0, turnMs: [], steps: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUnknown: true, toolCalls: {}, toolErrors: 0, toolMs: 0, claims: 0, deniedClaim: 0, deniedStale: 0, deniedPlan: 0, sent: 0, received: 0, posts: 0, wakes: 0, toolMsList: [], files: new Set() }
       this.agents.set(who.id, m)
       if (who.id !== 'main') this.spawnsByRole[who.role] = (this.spawnsByRole[who.role] ?? 0) + 1
     }
@@ -199,6 +202,8 @@ export class Metrics {
       sent: t(a => a.sent),
       received: t(a => a.received),
       posts,
+      wakes: t(a => a.wakes),
+      turnsPerAgent: subs.length ? sum(subs.map(a => a.turns)) / subs.length : 0,
       postsByKind: { ...this.postsByKind },
       forks: this.forks,
       changedFiles: files.size,

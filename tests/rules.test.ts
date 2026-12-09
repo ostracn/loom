@@ -19,6 +19,12 @@ test('the block is short and covers the rules', () => {
   for (const w of ['claims', 'loom_release', 'loom_send', 'read the file again', 'loom notice', 'loom_post', 'loom_hive', 'loom_fork', 'loom_inbox']) expect(RULES.toLowerCase()).toContain(w.toLowerCase())
 })
 
+test('rules: no reply-before-editing, no acknowledgement; wake rule stated', () => {
+  expect(RULES).not.toContain('reply to that plan')
+  expect(RULES).toContain('never to agree or acknowledge')
+  expect(RULES).toContain('loom_send or kind=question')
+})
+
 test('spawn hook: rules reach a loom role prompt, not a general one', async ($, on) => {
   const seen: string[] = []
   on('ui.log', () => ({ value: undefined }))

@@ -250,7 +250,7 @@ export function metricsView(ui: { Box: any; Text: any }) {
       <Text>per changed file {usd(t.costPerChangedFileUsd, t.costUnknown)}   per post {usd(t.costPerPostUsd, t.costUnknown)}   cache hit {t.cacheHitRate === null ? '-' : Math.round(t.cacheHitRate * 100) + '%'}</Text>
       <Text bold>Work</Text>
       <Text>agents {t.agents}  peak {t.peakConcurrent}  turns {t.turns}  tool calls {t.toolCalls}  claims {t.claims}</Text>
-      <Text>denials {t.deniedClaim + t.deniedStale}  plan refusals {t.deniedPlan}  posts {t.posts}  replies {t.postsByKind.reply ?? 0}  forks {t.forks}  DMs {dms}</Text>
+      <Text>denials {t.deniedClaim + t.deniedStale}  plan refusals {t.deniedPlan}  posts {t.posts}  replies {t.postsByKind.reply ?? 0}  forks {t.forks}  DMs {dms}  wakes {t.wakes}  turns/agent {t.turnsPerAgent.toFixed(1)}</Text>
       <Text bold>{pad('instance', 20)}{pad('status', 11)}{pad('turns', 6)}{pad('tokens', 8)}{pad('est. cost', 11)}{pad('1st tool', 9)}elapsed</Text>
       {per.map(a => {
         const e = reg.get(a.id)

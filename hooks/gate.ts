@@ -282,8 +282,16 @@ export class Gate {
     return r
   }
 
-  // A hive post: stored, saved, sent to every other live agent (any worktree). A reply is marked for the author of the post it answers.
-  // Main gets decisions, questions and replies to its own posts as a notice on its next tool result; the Mailbox shows every post.
+  // A post that wakes nobody: a notice on each other live teammate's next tool result (any worktree), and a Mailbox record.
+  private notify(sender: Entry, line: string, body: (to: Entry) => string) {
+    const peers = this.registry.live().filter(x => x.id !== sender.id && x.id !== MAIN)
+    for (const x of peers) this.notices.queueText([x.id], body(x))
+    this.mailbox.add({ at: this.io.now(), kind: 'post', fromId: sender.id, from: sender.instance, text: line, to: [...peers.map(x => x.id), ...(sender.id === MAIN ? [] : [MAIN])] })
+    return { text: `Queued as a notice for ${peers.length}: ${peers.map(x => x.instance).join(', ') || 'nobody'}.` }
+  }
+
+  // A hive post: stored, saved. Only a question is sent (wakes its recipients); every other kind rides on peers' next tool result.
+  // A reply is marked for the author of the post it answers. Main gets decisions, questions and replies to its own posts as a notice.
   async post(senderId: string | undefined, a: { kind: string; text: string; re?: string | number; files?: string[] }, send: SendFn): Promise<{ ok: true; text: string; post: Post } | { ok: false; reason: string }> {
     const sender = this.registry.get(senderId)
     const kind = a.kind as Kind
@@ -310,12 +318,11 @@ export class Gate {
       replyMs = Math.max(0, now - parent.at)
     }
     const label = (to: Entry) => (re === undefined ? kind : to.id === authorId ? `reply to your post #${re}` : `reply to #${re}`)
-    const body = (to: Entry) => `[loom hive #${p.id} ${label(to)} from ${sender.instance}] ${text}${files.length ? ` (files: ${files.join(', ')})` : ''}  reply: loom_post kind=reply re=${p.id}`
+    const wakes = kind === 'question'
+    const body = (to: Entry) => `[loom hive #${p.id} ${label(to)} from ${sender.instance}] ${text}${files.length ? ` (files: ${files.join(', ')})` : ''}${wakes ? `  reply: loom_post kind=reply re=${p.id}` : ''}`
     this.bus.emit({ type: 'post', postId: p.id, kind, fromId: sender.id, role: sender.role, re, files: files.length, replyMs })
-    const [r] = await Promise.all([
-      this.message(senderId, 'post', {}, `#${p.id} ${kind}${re !== undefined ? ` re #${re}` : ''}: ${text}`, send, body),
-      this.saveHive(),
-    ])
+    const line = `#${p.id} ${kind}${re !== undefined ? ` re #${re}` : ''}: ${text}`
+    const [r] = await Promise.all([wakes ? this.message(senderId, 'post', {}, line, send, body) : this.notify(sender, line, body), this.saveHive()])
     if (sender.id !== MAIN && (kind === 'decision' || kind === 'question' || (authorId === MAIN && re !== undefined))) this.notices.queueText([MAIN], body(this.registry.get(MAIN)))
     return { ok: true, text: `Posted #${p.id} (${kind}). ${r.text}`, post: p }
   }

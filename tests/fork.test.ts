@@ -1,5 +1,12 @@
 import { expect, test } from 'claude-code/testing'
 import { DIGEST_MARK } from '../hooks/hive'
+import { isTeammateRefusal } from '../hooks/register'
+
+test('isTeammateRefusal reads a thrown message and a deny string alike, and nothing else', () => {
+  expect(isTeammateRefusal(new Error('a teammate cannot spawn teammates').message)).toBe(true)
+  expect(isTeammateRefusal('Teammates cannot fork')).toBe(true)
+  for (const r of ['nesting depth exceeded', 'the host answered nothing', '']) expect(isTeammateRefusal(r)).toBe(false)
+})
 
 function boot($: any, on: any, extra: { spawns?: any[]; writes?: Map<string, string>; deny?: string; spawn?: (e: any) => any } = {}) {
   const spawns = extra.spawns ?? []
