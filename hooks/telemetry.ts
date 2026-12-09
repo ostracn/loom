@@ -1,7 +1,7 @@
 import type { Bus, LoomEvent } from './bus'
 import { apiKind, ErrorLog, type ErrorKind } from './errors'
 import { LogWriter, type LogDeps } from './log'
-import { Metrics, type Usage } from './metrics'
+import { cacheHit, Metrics, pct, per, type Usage } from './metrics'
 import { isEnded, MAIN, type AgentLite, type AgentRegistry, type Cost } from './registry'
 
 export type TelemetryDeps = { bus: Bus; registry: AgentRegistry; now(): number }
@@ -75,9 +75,12 @@ export class Telemetry {
         const m = this.agent(e.agentId)
         if (e.kind === 'claim') m.deniedClaim++
         if (e.kind === 'stale') m.deniedStale++
+        if (e.kind === 'plan') m.deniedPlan++
         this.rec('deny', { agentId: e.agentId, instance: e.instance, kind: e.kind, path: e.path })
       } else if (e.type === 'tool') {
         const m = this.agent(e.agentId)
+        if (m.firstToolMs === undefined && m.id !== MAIN) m.firstToolMs = Math.max(0, this.d.now() - m.startedAt - e.ms)
+        this.metrics.tool(m, e.ms)
         m.toolCalls[e.tool] = (m.toolCalls[e.tool] ?? 0) + 1
         m.toolMs += e.ms
         if (e.isError && !e.denied) {
@@ -89,6 +92,12 @@ export class Telemetry {
         this.agent(e.fromId).sent += e.toIds.length
         for (const id of e.toIds) this.agent(id).received++
         this.rec('message', { kind: e.kind, fromId: e.fromId, delivered: e.toIds.length, failed: e.failed.length })
+      } else if (e.type === 'post') {
+        this.agent(e.fromId).posts++
+        this.metrics.post(e.kind, e.replyMs)
+        this.rec('post', { postId: e.postId, kind: e.kind, fromId: e.fromId, role: e.role, re: e.re ?? null, files: e.files, replyMs: e.replyMs ?? null })
+      } else if (e.type === 'write') {
+        if (e.ok) this.agent(e.agentId).files.add(e.worktree + '|' + e.path)
       } else if (e.type === 'unversioned') {
         this.rec('unversioned', { agentId: e.agentId, worktree: e.worktree, path: e.path, reason: e.reason })
       }
@@ -111,8 +120,9 @@ export class Telemetry {
     } catch {}
   }
 
-  spawned(): void {
+  spawned(forked = false): void {
     try {
+      if (forked) this.metrics.forks++
       this.metrics.concurrent(this.d.registry.live().filter(e => e.id !== MAIN).length)
     } catch {}
   }
@@ -162,8 +172,18 @@ export class Telemetry {
 
   // An agent's last turn can land just after its report: the record is written again then, the later one wins.
   private agentRec(m: ReturnType<Telemetry['agent']>): void {
-    const { turnMs, ...rest } = m
-    this.rec('agent', { ...rest, turnMeanMs: Math.round(this.metrics.turnMeanMs(m)), costIsEstimate: true, costUsd: m.costUsd ?? null })
+    const { turnMs, toolMsList, files, firstToolMs, ...rest } = m
+    this.rec('agent', {
+      ...rest,
+      spawnToFirstToolMs: firstToolMs ?? null,
+      turnP50Ms: pct(turnMs, 50),
+      turnP95Ms: pct(turnMs, 95),
+      toolP50Ms: pct(toolMsList, 50),
+      toolP95Ms: pct(toolMsList, 95),
+      changedFiles: files.size,
+      costPerChangedFileUsd: m.costUsd === undefined ? null : per(m.costUsd, files.size),
+      costPerPostUsd: m.costUsd === undefined ? null : per(m.costUsd, m.posts),
+      cacheHitRate: cacheHit(m), turnMeanMs: Math.round(this.metrics.turnMeanMs(m)), costIsEstimate: true, costUsd: m.costUsd ?? null })
   }
 
   apiError(agentId: string | undefined, error: unknown): void {

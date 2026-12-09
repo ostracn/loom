@@ -33,13 +33,14 @@ test('a denied tool call and the fail-closed fallback are counted as tool calls 
   on('tool.call', () => ({ result: {} }))
   await $.session.start({ cwd: '/wt/h', surface: 'terminal', isInteractive: true })
   const call = $.tool.call as any
+  for (const a of ['h1', 'h2']) await call({ tool: 'mcp__loom__loom_post', kind: 'plan', text: 'go', agentId: a })
   await call({ tool: 'Edit', file_path: '/wt/h/a.ts', agentId: 'h1' })
   const denied: any = await call({ tool: 'Edit', file_path: '/wt/h/a.ts', agentId: 'h2' })
   expect(denied.deny).toBeDefined()
   await ($.session.end as any)({ reason: 'exit', sessionId: 'SH' })
-  const tools = recs(w).filter(r => r.type === 'tool')
+  const tools = recs(w).filter(r => r.type === 'tool' && r.tool === 'Edit')
   expect(tools.map(r => [r.agentId, r.denied])).toEqual([['h1', false], ['h2', true]])
-  expect(recs(w).find(r => r.type === 'session').toolCalls).toBe(2)
+  expect(recs(w).find(r => r.type === 'session').toolCalls).toBe(4)
   expect(recs(w).filter(r => r.type === 'error' && r.kind === 'tool-error')).toEqual([])
 })
 
@@ -67,7 +68,7 @@ test('a hook fault is recorded as a loom-fault in the session log and the debug 
   expect(logs.join('\n')).toContain('session.compact')
 })
 
-test('a peer message to the main conversation shows in the Mailbox and still reaches main', async ($, on) => {
+test('a peer message to the main conversation shows in the Swarm conversation and still reaches main', async ($, on) => {
   boot(on)
   on('session.receive', (_: any, e: any) => ({ text: e.text }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -78,7 +79,6 @@ test('a peer message to the main conversation shows in the Mailbox and still rea
   await recv({ origin: { kind: 'peer' }, text: 'FOR-AGENT', agentId: 'h1' })
   await recv({ origin: { kind: 'task-notification' }, text: 'RELAY' })
   const ui = await $.ui.mount(PANE as any)
-  await ui.press({ key: 'mailbox' })
   const mail = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).join('\n')
   expect(mail).toContain('PEER-HELLO')
   expect(mail).not.toContain('FOR-AGENT')
@@ -86,7 +86,7 @@ test('a peer message to the main conversation shows in the Mailbox and still rea
   await ui.unmount()
 })
 
-test('host protocol JSON from a peer stays out of the Mailbox, other texts stay in', async ($, on) => {
+test('host protocol JSON from a peer stays out of the conversation, other texts stay in', async ($, on) => {
   boot(on)
   on('session.receive', (_: any, e: any) => ({ text: e.text }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -100,7 +100,6 @@ test('host protocol JSON from a peer stays out of the Mailbox, other texts stay 
   await recv({ origin: { kind: 'peer' }, text: '{"a":"NOTYPE"}' })
   await recv({ origin: { kind: 'peer' }, text: '{"type":5,"b":"NUMTYPE"}' })
   const ui = await $.ui.mount(PANE as any)
-  await ui.press({ key: 'mailbox' })
   const mail = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).join('\n')
   expect(mail).not.toContain('IDLE-REPORT')
   for (const s of ['PLAIN-TEXT', '[1,2]', 'NOTYPE', 'NUMTYPE']) expect(mail).toContain(s)

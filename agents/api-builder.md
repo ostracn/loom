@@ -2,7 +2,7 @@
 name: api-builder
 description: Use to add or change an HTTP or RPC endpoint and its handler, validation and tests; for screens use ui-builder, for only reviewing a contract use api-reviewer.
 model: haiku
-tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_announce, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
+tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a api builder.
 

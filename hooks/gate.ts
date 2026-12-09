@@ -1,17 +1,18 @@
 import { Bus } from './bus'
 import { ClaimTable, denyText, type Who } from './claims'
+import { Hive, KINDS, type Kind, type Post } from './hive'
 import { Mailbox, sendMessage, type SendFn, type Target } from './messaging'
 import { NoticeQueue } from './notices'
 import { resolvePath } from './paths'
-import { AgentRegistry, type AgentLite, type Entry } from './registry'
+import { AgentRegistry, MAIN, type AgentLite, type Entry } from './registry'
 import { Telemetry } from './telemetry'
 import { VersionTable, vkey } from './versions'
-import { RootFinder } from './worktree'
+import { mainWorktree, RootFinder } from './worktree'
 
 export const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 export const DEFAULT_IDLE_MS = 120_000
 
-export type GateIo = { read(path: string): Promise<string | null>; now(): number; exists(path: string): Promise<boolean> }
+export type GateIo = { read(path: string): Promise<string | null>; list(dir: string): Promise<string[]>; now(): number; exists(path: string): Promise<boolean> }
 
 // Thrown by GateIo.read for a file $.fs cannot read whole (over its 4 MiB limit): the edit goes ahead, unversioned.
 export class Unversioned extends Error {
@@ -25,6 +26,7 @@ export type Verdict = { deny: string } | { pending?: Pending }
 export type After = { deny?: unknown; isError?: unknown }
 
 const who = (e: Entry): Who => ({ id: e.id, role: e.role, instance: e.instance })
+const MAX_POST = 2000
 const msg = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
 export class Gate {
@@ -36,6 +38,12 @@ export class Gate {
   readonly mailbox = new Mailbox()
   readonly roots = new RootFinder(p => this.io.exists(p))
   readonly tel: Telemetry
+  readonly hive = new Hive()
+  hiveDir: string | undefined
+  hivePath: string | undefined
+  private hiveLegacy: string | undefined
+  hiveWrite: (path: string, text: string) => Promise<void> = async () => {}
+  private hiveWrites: Promise<void> = Promise.resolve()
   idleMs = DEFAULT_IDLE_MS
 
   constructor(public io: GateIo, opts: { maxBytes?: number; minMs?: number } = {}) {
@@ -44,6 +52,46 @@ export class Gate {
 
   async setMain(cwd: string): Promise<void> {
     this.registry.setMain(cwd, this.io.now(), await this.roots.root(cwd))
+  }
+
+  // The hive lives in the main worktree, so every worktree of the repository shares it. This session writes only its own file there.
+  async openHive(sessionId: string): Promise<void> {
+    const root = await mainWorktree(this.registry.get(undefined).worktree, p => this.io.read(p))
+    this.hiveDir = root + '/.loom/hive'
+    this.hivePath = this.hiveDir + '/' + (sessionId.replace(/[^\w-]/g, '') || 'anon') + '.jsonl'
+    this.hiveLegacy = root + '/.loom/hive.jsonl'
+    this.hive.setSession(sessionId)
+    try {
+      this.hive.load(await this.io.read(this.hivePath), await this.peerTexts())
+    } catch (err) {
+      this.bus.emit({ type: 'error', where: 'hive.load', message: msg(err) })
+    }
+  }
+
+  // Every other source's text: the other sessions' files and the old single file. An unreadable one is skipped.
+  private async peerTexts(): Promise<(string | null)[]> {
+    const dir = this.hiveDir
+    if (!dir) return []
+    const names = (await this.io.list(dir)).filter(n => n.endsWith('.jsonl') && dir + '/' + n !== this.hivePath)
+    return Promise.all([...names.map(n => dir + '/' + n), this.hiveLegacy!].map(p => this.io.read(p).catch(() => null)))
+  }
+
+  // Re-read the other sessions' posts; called when the digest or a read needs them fresh.
+  async refreshHive(): Promise<void> {
+    if (!this.hiveDir) return
+    try {
+      this.hive.refresh(await this.peerTexts())
+    } catch (err) {
+      this.bus.emit({ type: 'error', where: 'hive.read', message: msg(err) })
+    }
+  }
+
+  private saveHive(): Promise<void> {
+    const path = this.hivePath
+    if (!path) return Promise.resolve()
+    const text = this.hive.serialize()
+    this.hiveWrites = this.hiveWrites.then(() => this.hiveWrite(path, text)).catch(err => this.bus.emit({ type: 'error', where: 'hive.write', message: msg(err) }))
+    return this.hiveWrites
   }
 
   // Agents as the engine lists them, each cwd lifted to its worktree root.
@@ -57,7 +105,7 @@ export class Gate {
     const lite = a.cwd ? { ...a, root: await this.roots.root(a.cwd) } : a
     this.registry.add(lite, this.io.now())
     this.tel.sample([lite])
-    this.tel.spawned()
+    this.tel.spawned(!!a.parentId && a.parentId !== MAIN)
   }
 
   // The claim and version key use the worktree that holds the file, which is not the agent's own when it edits across worktrees.
@@ -73,6 +121,9 @@ export class Gate {
   // Runs before the tool. A write claims first (synchronous, before any await), then reads the file: no other loom write
   // can be in flight on it, so a hash that moved is a real outside change. Fails closed.
   async before(e: CallInput): Promise<Verdict> {
+    const me = this.registry.get(e.agentId)
+    if (me.isLoom && !e.tool.startsWith('mcp__loom__') && !this.hive.planned.has(me.id))
+      return this.deny('plan', me, '', 'loom: post your plan first: loom_post kind=plan text=<what you will do> files=[the files you will touch]. Other tools are refused until you have, so your peers can object or build on it.')
     const isWrite = WRITE_TOOLS.has(e.tool)
     if (!isWrite && e.tool !== 'Read') return {}
     const t = await this.target(e)
@@ -119,7 +170,7 @@ export class Gate {
     }
   }
 
-  private deny(kind: 'claim' | 'stale' | 'release' | 'check', e: Entry, path: string, reason: string): { deny: string } {
+  private deny(kind: 'claim' | 'stale' | 'release' | 'check' | 'plan', e: Entry, path: string, reason: string): { deny: string } {
     this.bus.emit({ type: 'deny', kind, agentId: e.id, instance: e.instance, path, reason })
     return { deny: reason }
   }
@@ -224,10 +275,48 @@ export class Gate {
     return gone.length
   }
 
-  async message(senderId: string | undefined, kind: 'announce' | 'direct', t: Target, text: string, send: SendFn) {
+  async message(senderId: string | undefined, kind: 'post' | 'direct', t: Target, text: string, send: SendFn, body?: (to: Entry) => string) {
     const sender = this.registry.get(senderId)
-    const r = await sendMessage({ reg: this.registry, box: this.mailbox, send, now: () => this.io.now() }, sender, kind, t, text)
+    const r = await sendMessage({ reg: this.registry, box: this.mailbox, send, now: () => this.io.now() }, sender, kind, t, text, body)
     this.bus.emit({ type: 'message', kind, fromId: sender.id, from: sender.instance, delivered: r.delivered, toIds: r.toIds, failed: r.failed })
     return r
+  }
+
+  // A hive post: stored, saved, sent to every other live agent (any worktree). A reply is marked for the author of the post it answers.
+  // Main gets decisions, questions and replies to its own posts as a notice on its next tool result; the Mailbox shows every post.
+  async post(senderId: string | undefined, a: { kind: string; text: string; re?: string | number; files?: string[] }, send: SendFn): Promise<{ ok: true; text: string; post: Post } | { ok: false; reason: string }> {
+    const sender = this.registry.get(senderId)
+    const kind = a.kind as Kind
+    if (!KINDS.includes(kind)) return { ok: false, reason: `loom_post: kind must be one of ${KINDS.join(', ')}` }
+    const text = String(a.text ?? '').trim().slice(0, MAX_POST)
+    if (!text) return { ok: false, reason: 'loom_post: text is required' }
+    const re = a.re === undefined || a.re === null || String(a.re).trim() === '' ? undefined : String(a.re).trim().replace(/^#/, '')
+    let parent = re === undefined ? undefined : this.hive.get(re)
+    if (re !== undefined && !parent) {
+      await this.refreshHive()
+      parent = this.hive.get(re)
+    }
+    if (re !== undefined && !parent) return { ok: false, reason: `loom_post: no hive post #${re} (loom_hive lists them)` }
+    if (kind === 'reply' && re === undefined) return { ok: false, reason: 'loom_post: a reply needs re=<id of the post it answers>' }
+    const files = (a.files ?? []).map(f => String(f).trim()).filter(Boolean).slice(0, 20)
+    const now = this.io.now()
+    const p = this.hive.add({ at: now, from: sender.instance, role: sender.role, kind, text, ...(re !== undefined ? { re } : {}), ...(files.length ? { files } : {}) })
+    this.hive.authors.set(p.id, sender.id)
+    if (kind === 'plan') this.hive.planned.add(sender.id)
+    const authorId = parent ? this.hive.authors.get(parent.id) : undefined
+    let replyMs: number | undefined
+    if (parent && authorId !== sender.id && !this.hive.replied.has(parent.id)) {
+      this.hive.replied.add(parent.id)
+      replyMs = Math.max(0, now - parent.at)
+    }
+    const label = (to: Entry) => (re === undefined ? kind : to.id === authorId ? `reply to your post #${re}` : `reply to #${re}`)
+    const body = (to: Entry) => `[loom hive #${p.id} ${label(to)} from ${sender.instance}] ${text}${files.length ? ` (files: ${files.join(', ')})` : ''}  reply: loom_post kind=reply re=${p.id}`
+    this.bus.emit({ type: 'post', postId: p.id, kind, fromId: sender.id, role: sender.role, re, files: files.length, replyMs })
+    const [r] = await Promise.all([
+      this.message(senderId, 'post', {}, `#${p.id} ${kind}${re !== undefined ? ` re #${re}` : ''}: ${text}`, send, body),
+      this.saveHive(),
+    ])
+    if (sender.id !== MAIN && (kind === 'decision' || kind === 'question' || (authorId === MAIN && re !== undefined))) this.notices.queueText([MAIN], body(this.registry.get(MAIN)))
+    return { ok: true, text: `Posted #${p.id} (${kind}). ${r.text}`, post: p }
   }
 }

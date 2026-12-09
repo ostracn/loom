@@ -1,6 +1,7 @@
 import type { Register } from 'claude-code'
 import { WRITE_TOOLS, Unversioned, type CallInput } from './gate'
-import { withRules } from './rules'
+import { isLoomRole, withDigest, withRules } from './rules'
+import { formatPost } from './hive'
 import { ensureExclude, type GitIo } from './exclude'
 import { gate } from './state'
 import { fault } from './fault'
@@ -9,13 +10,28 @@ import { paneSpawn, paneStart, register as registerPane } from './pane'
 
 const CLAIMS = { plugin: 'loom', key: 'claims' } as const
 const VERSIONS = { plugin: 'loom', key: 'versions' } as const
-const TOOLS = ['loom_release', 'loom_announce', 'loom_send', 'loom_inbox'] as const
+const TOOLS = ['loom_release', 'loom_post', 'loom_hive', 'loom_fork', 'loom_send', 'loom_inbox'] as const
 const listed = new Map<string, string>()
 
 const str = { type: 'string' } as const
 const SPECS = [
   { name: 'loom_release', description: 'Release your edit claim on a file so other agents may edit it. Only the holder can release.', inputSchema: { type: 'object', properties: { path: str }, required: ['path'] } },
-  { name: 'loom_announce', description: 'Post a finding or question to every other live agent in this session, in any worktree.', inputSchema: { type: 'object', properties: { text: str }, required: ['text'] } },
+  {
+    name: 'loom_post',
+    description:
+      'Post to the shared hive: kind plan (before your first tool), idea, finding, question, decision, or reply (with re = the id of the post you answer, e.g. k7f2-12). It goes to every other live agent in any worktree and is kept for the repository. Its id is returned. files lists the paths it concerns.',
+    inputSchema: {
+      type: 'object',
+      properties: { kind: { type: 'string', enum: ['plan', 'idea', 'finding', 'question', 'reply', 'decision'] }, text: str, re: str, files: { type: 'array', items: str } },
+      required: ['kind', 'text'],
+    },
+  },
+  { name: 'loom_hive', description: 'Read the shared hive: the newest entries, optionally only those matching query text or naming a file.', inputSchema: { type: 'object', properties: { query: str, file: str, limit: { type: 'number' } } } },
+  {
+    name: 'loom_fork',
+    description: 'Hand research or side work to a child agent: a loom role (role, e.g. code-searcher) or, without one, a fork of yourself. It runs under you and gets the rules and hive digest.',
+    inputSchema: { type: 'object', properties: { task: str, role: str }, required: ['task'] },
+  },
   {
     name: 'loom_send',
     description: 'Message one agent (to: its instance name such as tester#2, or its id) or every live agent of a role, optionally only in one worktree (worktree: a path, or "here").',
@@ -55,8 +71,9 @@ const exists = async ($: any, p: string) => {
 }
 
 const bind = ($: any) => {
-  gate.io = { read: p => readText($, p), now: () => Date.now(), exists: p => exists($, p) }
+  gate.io = { read: p => readText($, p), list: async d => { try { return (await $.fs.list(d)).filter((x: any) => x.kind === 'file').map((x: any) => x.name) } catch { return [] } }, now: () => Date.now(), exists: p => exists($, p) }
   gate.tel.write = (p, t) => $.fs.write(p, t)
+  gate.hiveWrite = async (p, t) => void (await $.fs.write(p, t))
   gate.tel.target = () => (logDir && sessionId ? { dir: logDir, sessionId } : undefined)
   gate.tel.debug = s => {
     try {
@@ -110,13 +127,64 @@ async function loomTool($: any, e: any, name: string) {
     const ms = gate.mailbox.inbox(me.id, e.all === true)
     return { result: ms.length ? ms.map(m => `[${m.kind} from ${m.from}] ${m.text}`).join('\n') : 'No new messages.' }
   }
+  if (name === 'loom_hive') {
+    await gate.refreshHive()
+    const posts = gate.hive.query({ query: e.query ? String(e.query) : undefined, file: e.file ? String(e.file) : undefined, limit: Number(e.limit) || undefined })
+    return { result: posts.length ? posts.map(p => formatPost(p)).join('\n') : 'No matching hive entries.' }
+  }
+  if (name === 'loom_fork') return fork($, id, e)
+  if (name === 'loom_post') {
+    const files = Array.isArray(e.files) ? e.files.map(String) : typeof e.files === 'string' && e.files ? [e.files] : undefined
+    const re = e.re === undefined || e.re === null || e.re === '' ? undefined : String(e.re)
+    const r = await gate.post(id, { kind: String(e.kind ?? ''), text: String(e.text ?? ''), re, files }, send)
+    return r.ok ? { result: r.text } : { deny: r.reason }
+  }
   const text = String(e.text ?? '')
   if (!text) return { deny: 'loom: text is required' }
-  const r =
-    name === 'loom_announce'
-      ? await gate.message(id, 'announce', {}, text, send)
-      : await gate.message(id, 'direct', { agent: e.to || undefined, role: e.role || undefined, worktree: e.worktree || undefined }, text, send)
+  const r = await gate.message(id, 'direct', { agent: e.to || undefined, role: e.role || undefined, worktree: e.worktree || undefined }, text, send)
   return { result: r.text }
+}
+
+// A child under the caller: a roster role, or a fork of the caller. The engine's refusal (nesting depth included) comes back as the denial.
+async function fork($: any, id: string | undefined, e: any) {
+  const task = String(e.task ?? '').trim()
+  if (!task) return { deny: 'loom: task is required' }
+  const role = String(e.role ?? '').trim().replace(/^loom:/, '')
+  if (role && !/^[a-z0-9][a-z0-9-]*$/.test(role)) return { deny: `loom: unknown role name "${role}"` }
+  let r: any
+  let retried = false
+  const me = gate.registry.get(id)
+  const spawn = async (parentAgentId: string | undefined, type: string, p: string) => {
+    try {
+      const x = await $.agent.spawn({ prompt: p, description: ('loom fork: ' + task).slice(0, 60), subagentType: type, ...(parentAgentId ? { parentAgentId } : {}) })
+      return { x, why: x?.deny ? String(x.deny) : !x ? 'the host answered nothing' : '' }
+    } catch (err) {
+      return { x: undefined, why: err instanceof Error ? err.message : String(err) }
+    }
+  }
+  {
+    // The spawn hook adds the same blocks, once (both carry a mark); done here too so the child has them wherever the host runs that hook.
+    await gate.refreshHive()
+    const digest = gate.hive.digest()
+    const prompt = role ? withRules(task, 'loom:' + role, digest) : gate.registry.get(id).isLoom ? withDigest(task, digest) : task
+    const first = await spawn(id, role ? 'loom:' + role : 'fork', prompt)
+    r = first.x
+    if (first.why) {
+      // A teammate cannot fork under itself: let the host own the child at top level and keep the loom tree link ourselves.
+      if (!id || !me.isLoom || !/teammate/i.test(first.why)) return { deny: `loom: could not fork: ${first.why}` }
+      const type = 'loom:' + me.role
+      const again = await spawn(undefined, type, withRules(task, type, digest))
+      if (again.why) return { deny: `loom: could not fork: ${first.why}; retry without a parent: ${again.why}` }
+      r = again.x
+      retried = true
+    }
+  }
+  if (r.agentId && (retried || !gate.registry.knows(r.agentId))) {
+    const parent = gate.registry.get(id)
+    await gate.noteSpawn({ id: r.agentId, type: retried ? 'loom:' + me.role : role ? 'loom:' + role : 'fork', status: 'running', cwd: parent.cwd, model: r.model, parentId: id, loom: !!role || parent.isLoom })
+  }
+  const child = r.agentId ? `${gate.registry.get(r.agentId).instance} (${r.agentId})` : 'a child'
+  return { result: `Forked ${child} under ${gate.registry.get(id).instance}. ${retried ? 'The host owns it, so its report goes to main, which relays; its findings go to the hive.' : 'Its report comes back to you; its findings go to the hive.'}` }
 }
 
 // The one place a tool call is counted: loom's own tools, denials and the fail-closed fallback all pass through it.
@@ -133,6 +201,7 @@ export const register: Register = (on, options) => {
     bind($)
     try {
       await gate.setMain(e.cwd)
+      await gate.openHive(await $.session.id())
       gate.tel.metrics.startedAt = Date.now()
       for (const spec of SPECS) {
         const r = await $.tool.register({ ...spec, isDeferred: false })
@@ -149,6 +218,7 @@ export const register: Register = (on, options) => {
       $.clock.every(5000, () => {
         bind($)
         if (gate.expireIdle()) mirror($)
+        void gate.refreshHive()
         void gate.tel.tick()
       })
     } catch (err) {
@@ -163,7 +233,7 @@ export const register: Register = (on, options) => {
     const t0 = Date.now()
     const name = listed.get(e.tool) ?? (TOOLS.find(t => e.tool === 'mcp__loom__' + t))
     if (name) return counted(call, t0, await loomTool($, e, name))
-    if (WRITE_TOOLS.has(call.tool) || call.tool === 'Read') await refresh($, call.agentId)
+    if (WRITE_TOOLS.has(call.tool) || call.tool === 'Read' || (call.agentId !== undefined && !gate.registry.knows(call.agentId))) await refresh($, call.agentId)
     const v = await gate.before(call)
     if ('deny' in v) return counted(call, t0, { deny: v.deny })
     const t1 = Date.now()
@@ -195,13 +265,16 @@ export const register: Register = (on, options) => {
   })
 
   on('agent.spawn', async ($: any, e: any, next: any) => {
-    const prompt = e.resume || e.fork ? e.prompt : withRules(e.prompt, e.subagentType)
+    const isFork = e.fork === true || e.subagentType === 'fork'
+    const forkOfLoom = isFork && !e.resume && e.parentAgentId !== undefined && gate.registry.get(e.parentAgentId).isLoom
+    await gate.refreshHive()
+    const prompt = e.resume ? e.prompt : isFork ? (forkOfLoom ? withDigest(e.prompt, gate.hive.digest()) : e.prompt) : withRules(e.prompt, e.subagentType, gate.hive.digest())
     const r = await next(prompt === e.prompt ? e : { ...e, prompt })
     try {
       if (r?.agentId && !r.deny) {
         bind($)
         const parent = gate.registry.get(e.parentAgentId)
-        await gate.noteSpawn({ id: r.agentId, type: e.subagentType, status: 'running', cwd: e.cwd ?? parent.cwd, model: r.model })
+        await gate.noteSpawn({ id: r.agentId, type: e.subagentType, status: 'running', cwd: e.cwd ?? parent.cwd, model: r.model, parentId: e.parentAgentId, loom: isLoomRole(e.subagentType) || forkOfLoom })
         paneSpawn($, e, r.agentId)
       }
     } catch (err) {

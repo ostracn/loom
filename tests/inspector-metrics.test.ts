@@ -23,7 +23,7 @@ test('calls to every loom tool are counted in the agent and session tool metrics
   on('session.end', (_, e) => ({ sessionId: e.sessionId }) as any)
   await $.session.start({ cwd: '/wt/m', surface: 'terminal', isInteractive: true })
   const calls = [
-    { tool: 'mcp__loom__loom_announce', text: 'finding' },
+    { tool: 'mcp__loom__loom_post', kind: 'finding', text: 'finding' },
     { tool: 'mcp__loom__loom_send', text: 'hi', to: 'tester#1' },
     { tool: 'mcp__loom__loom_inbox' },
     { tool: 'mcp__loom__loom_release', path: '/wt/m/none.ts' },

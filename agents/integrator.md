@@ -2,7 +2,7 @@
 name: integrator
 description: Use to combine the results of several agents into one consistent change; for resolving direct overlaps use conflict-resolver.
 model: haiku
-tools: Read, Grep, Glob, mcp__loom__loom_announce, mcp__loom__loom_send, mcp__loom__loom_inbox
+tools: Read, Grep, Glob, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a integrator.
 

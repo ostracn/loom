@@ -2,7 +2,7 @@
 name: infra-writer
 description: Use to write infrastructure config (Terraform, Kubernetes, cloud templates); for Dockerfiles use container-writer.
 model: haiku
-tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_announce, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
+tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a infra writer.
 
