@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 const A = '/wt/x/src/a.ts'
 
-test('session start registers the loom tools and the gate denies a second writer', async ($, on) => {
+test('session start registers the loom tools and the gate lets a second writer through', async ($, on) => {
   const registered: string[] = []
   const files = new Map<string, string>()
   on('session.id', () => ({ value: 'S1' }))
@@ -29,7 +29,7 @@ test('session start registers the loom tools and the gate denies a second writer
   const first = await $.tool.call({ tool: 'Edit', file_path: A, old_string: 'a', new_string: 'b', agentId: 'a1' })
   expect(first.deny).toBe(undefined)
   const second = await $.tool.call({ tool: 'Edit', file_path: A, old_string: 'a', new_string: 'b', agentId: 'a2' })
-  expect(String(second.deny ?? second.text)).toContain('builder#1')
+  expect(second.deny).toBe(undefined)
 })
 
 test('loom tools: announce reports honest delivery, spoofed from is ignored, release by non-holder fails', async ($, on) => {

@@ -1,5 +1,5 @@
 import { Bus } from './bus'
-import { ClaimTable, denyText, type Who } from './claims'
+import { ClaimTable, type Who } from './claims'
 import { Hive, KINDS, type Kind, type Post } from './hive'
 import { Mailbox, sendMessage, type SendFn, type Target } from './messaging'
 import { planFrom } from './rules'
@@ -33,6 +33,7 @@ const msg = (err: unknown) => (err instanceof Error ? err.message : String(err))
 export class Gate {
   readonly bus = new Bus()
   readonly claims = new ClaimTable()
+  private readonly shared = new Set<string>()
   readonly versions = new VersionTable()
   readonly registry = new AgentRegistry()
   readonly notices = new NoticeQueue()
@@ -144,15 +145,18 @@ export class Gate {
     if (!isWrite) return { pending: { ...t, isNew: false, before: 0 } }
     const now = this.io.now()
     const got = this.claims.acquire(t.worktree, t.path, who(t.entry), now)
-    if (!got.ok) return this.deny('claim', t.entry, t.path, denyText(got.claim, now))
+    const isNew = got.ok && got.isNew
+    if (!got.ok) this.noteShared(t.entry, got.claim, t.path, t.key)
     const undo = () => {
-      if (got.isNew) this.claims.release(t.worktree, t.path, who(t.entry))
+      if (isNew) this.claims.release(t.worktree, t.path, who(t.entry))
     }
     try {
       let text: string | null = null
       let unversioned = false
+      // The holder's write may be in flight: its half-done text is not an outside change, so a shared write skips the read.
+      const inFlight = !got.ok && this.versions.has(t.key)
       try {
-        text = await this.io.read(t.path)
+        if (!inFlight) text = await this.io.read(t.path)
       } catch (err) {
         if (!(err instanceof Unversioned)) throw err
         unversioned = true
@@ -160,8 +164,12 @@ export class Gate {
       }
       let before = 0
       if (!unversioned) {
-        const { entry: ver, isOutside } = this.versions.observe(t.key, text)
-        if (isOutside) this.bus.emit({ type: 'outside-change', worktree: t.worktree, path: t.path, version: ver.version })
+        let verNo = this.versions.version(t.key)
+        if (!inFlight) {
+          const { entry: ver, isOutside } = this.versions.observe(t.key, text)
+          verNo = ver.version
+          if (isOutside) this.bus.emit({ type: 'outside-change', worktree: t.worktree, path: t.path, version: verNo })
+        }
         const stale = this.versions.checkStale(t.entry.id, t.key)
         if (stale) {
           undo()
@@ -172,15 +180,24 @@ export class Gate {
             `loom: ${t.path} changed since you read it: you saw v${stale.seen}, it is now v${stale.current} (last change by ${stale.lastWriter}). Changes v${stale.seen} to v${stale.current}:\n${stale.diff}\nRead the file again before editing it.`,
           )
         }
-        before = ver.version
+        before = verNo
       }
-      if (got.isNew) this.bus.emit({ type: 'claim', worktree: t.worktree, path: t.path, agentId: t.entry.id, instance: t.entry.instance })
-      return { pending: { ...t, isNew: got.isNew, before, unversioned } }
+      if (isNew) this.bus.emit({ type: 'claim', worktree: t.worktree, path: t.path, agentId: t.entry.id, instance: t.entry.instance })
+      return { pending: { ...t, isNew, before, unversioned } }
     } catch (err) {
       undo()
       this.bus.emit({ type: 'error', where: 'gate.before', message: msg(err) })
       return this.deny('check', t.entry, t.path, `loom could not verify the claim on ${t.path} (${msg(err)}); the edit is refused.`)
     }
+  }
+
+  // Claims are advisory: a second writer proceeds, and each side hears of the other once per file.
+  private noteShared(writer: Entry, holder: { holderId: string; instance: string }, path: string, key: string): void {
+    const k = writer.id + '|' + key
+    if (this.shared.has(k)) return
+    this.shared.add(k)
+    this.notices.queueText([writer.id], `loom notice: ${holder.instance} also edits ${path}; re-read it before each edit.`)
+    this.notices.queueText([holder.holderId], `loom notice: ${writer.instance} is also editing ${path}`)
   }
 
   private deny(kind: 'claim' | 'stale' | 'release' | 'check' | 'plan', e: Entry, path: string, reason: string): { deny: string } {

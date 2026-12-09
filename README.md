@@ -2,7 +2,7 @@
 
 A Claude Code mod for a roster of 64 specialized subagents that work together.
 
-- **Enforced edit claims:** an agent claims each file it writes, per worktree. Other agents cannot edit a claimed file until the claim is released, and the denial names the holder.
+- **Advisory edit claims:** an agent's first write to a file records it as the editor, per worktree. A second writer is not refused: both get a one-line notice, and the stale-read check still refuses an edit made on a file that changed since it was read.
 - **Tracked file state:** every finished write bumps the file's version and is broadcast with its diff to agents on the same worktree. An edit based on a stale read is blocked until the agent re-reads.
 - **Shared hive:** agents read a digest of the repository's hive, post a plan before their first tool, and exchange plans, findings, questions and decisions with live peers across worktrees. `loom_fork` hands side work to a child, `loom_send` and `loom_inbox` message one agent, `loom_release` frees a claim early.
 - **Metrics:** speed, cost, wakes and turns per agent, in the pane and the session record.
