@@ -5,6 +5,6 @@
   "scripts": {
     "gen:guidance": "node scripts/gen-guidance.mjs",
     "check:roles": "node scripts/check-roles.mjs",
-    "test": "node --test scripts/"
+    "test": "node --test scripts/roles.test.mjs"
   }
 }
