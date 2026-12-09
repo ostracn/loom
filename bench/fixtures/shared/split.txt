@@ -1,0 +1,1 @@
+all three agents edit src/cart.js: one implements applyDiscount, one implements applyTax, one implements checkout. Each also writes its own test file in test/.
