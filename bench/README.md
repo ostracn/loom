@@ -9,6 +9,7 @@ CLAUDE_CONFIG_DIR=<config dir> node bench/run.mjs --arm both --runs 5 --model ha
 ```
 
 - `--arm loom|plain|both` (default both), `--runs N` per arm (default 1), `--model` (default haiku), `--concurrency` (default 2).
+- `--plugin <dir>` (default: repo root) picks the plugin checkout for the loom arm; `--label <name>` (default: the arm) names it in results, e.g. `--arm loom --plugin C:/old/loom --label loom-old`. Results group by label.
 - Each run copies `bench/fixture` to `<tmpdir>/loom-bench/<stamp>-<arm>-<i>`, commits it, and runs
   `claude -p --model <m> --permission-mode auto --output-format json` there. The loom arm adds `--plugin-dir <repo root>`.
   The environment is passed through, so set `CLAUDE_CONFIG_DIR` to a sandbox profile. Real runs cost money.
@@ -24,7 +25,7 @@ CLAUDE_CONFIG_DIR=<config dir> node bench/run.mjs --arm both --runs 5 --model ha
 | main turns | `num_turns` of the json result |
 | agent model calls | distinct assistant message ids in each subagent transcript under `<config>/projects/<cwd>/<session>/subagents/` |
 | all model calls | main session calls plus agent model calls |
-| loom log | record counts by type from `<run dir>/.loom/logs/*.jsonl` (loom arm only; posts, wakes, cache hit when present) |
+| loom turns, loom main, posts, wakes/sent, turn s mean | newest `<run dir>/.loom/logs/*.jsonl`: final `session` record (turns, posts, wakes or sent) and `turn` records (main = agentId main; mean of ms) |
 
 Per-run user-turn counts are also in the json (`agentUserTurns`).
 

@@ -13,6 +13,8 @@ const opt = (k, d) => (args.includes('--' + k) ? args[args.indexOf('--' + k) + 1
 const armOpt = opt('arm', 'both')
 const runs = Number(opt('runs', 1))
 const model = opt('model', 'haiku')
+const plugin = path.resolve(opt('plugin', repo))
+const labelOpt = opt('label', null)
 const conc = Number(opt('concurrency', 2))
 const arms = armOpt === 'both' ? ['plain', 'loom'] : [armOpt]
 if (!['loom', 'plain', 'both'].includes(armOpt) || !(runs > 0) || !(conc > 0)) {
@@ -68,24 +70,31 @@ function transcripts(dir) {
   return { main, subs }
 }
 
+// newest log file; type:'session' is the final summary, type:'turn' has {agentId, ms}
 function loomLog(dir) {
   const ld = path.join(dir, '.loom', 'logs')
   if (!fs.existsSync(ld)) return null
-  const kinds = {}
-  let cacheHit = null
-  for (const n of fs.readdirSync(ld).filter((x) => x.endsWith('.jsonl'))) {
-    for (const r of readJsonl(path.join(ld, n))) {
-      const k = String(r.type ?? r.kind ?? r.event ?? r.t ?? 'rec')
-      kinds[k] = (kinds[k] ?? 0) + 1
-      for (const key of ['cacheHit', 'cache_hit', 'cacheHitRate']) if (r[key] != null) cacheHit = r[key]
-    }
+  const names = fs.readdirSync(ld).filter((x) => x.endsWith('.jsonl')).map((n) => path.join(ld, n))
+  if (!names.length) return null
+  const newest = names.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0]
+  const recs = readJsonl(newest)
+  const s = recs.filter((r) => r.type === 'session').pop() ?? {}
+  const turns = recs.filter((r) => r.type === 'turn')
+  const ms = turns.map((t) => t.ms).filter((x) => typeof x === 'number')
+  return {
+    turns: s.turns ?? turns.length,
+    mainTurns: turns.filter((t) => t.agentId === 'main').length,
+    posts: s.posts ?? null,
+    wakes: s.wakes ?? null,
+    sent: s.sent ?? null,
+    turnS: ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length / 1000 : null,
+    session: s,
   }
-  return { kinds, cacheHit }
 }
 
 function runClaude(prompt, dir, arm) {
   const a = ['-p', '--model', model, '--permission-mode', 'auto', '--output-format', 'json']
-  if (arm === 'loom') a.push('--plugin-dir', repo)
+  if (arm === 'loom') a.push('--plugin-dir', plugin)
   return new Promise((resolve) => {
     const t0 = Date.now()
     const p = spawn('claude', a, { cwd: dir, env: process.env, shell: process.platform === 'win32', stdio: ['pipe', 'pipe', 'pipe'] })
@@ -121,7 +130,7 @@ async function one(arm, i, stamp) {
   const pass = num('pass')
   const sum = (k) => agents.reduce((s, x) => s + x[k], 0)
   const row = {
-    arm, run: i, dir, exit: res.code,
+    arm, label: labelOpt && (arm === 'loom' || arms.length === 1) ? labelOpt : arm, run: i, dir, exit: res.code,
     pass, total, passRate: total ? pass / total : 0,
     wallS: res.ms / 1000,
     costUsd: j.total_cost_usd ?? null,
@@ -159,15 +168,16 @@ const median = (xs) => {
 }
 const f = (x, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : 'n/a')
 const metrics = [['passRate', 'pass rate', 2], ['wallS', 'wall s', 1], ['costUsd', 'cost $', 4], ['mainTurns', 'main turns', 1], ['agentCalls', 'agent model calls', 1], ['modelCalls', 'all model calls', 1]]
+const labels = [...new Set(rows.map((r) => r.label))]
 const summary = {}
-for (const arm of arms) {
-  const rs = rows.filter((r) => r.arm === arm)
+for (const arm of labels) {
+  const rs = rows.filter((r) => r.label === arm)
   summary[arm] = Object.fromEntries(metrics.map(([k]) => { const v = rs.map((r) => r[k]).filter((x) => typeof x === 'number'); return [k, { mean: mean(v), median: median(v) }] }))
 }
 let md = '# loom bench ' + stamp + '\n\nmodel: ' + model + ', runs per arm: ' + runs + '\n\n| arm | metric | mean | median |\n|---|---|---|---|\n'
-for (const arm of arms) for (const [k, label, d] of metrics) md += '| ' + arm + ' | ' + label + ' | ' + f(summary[arm][k].mean, d) + ' | ' + f(summary[arm][k].median, d) + ' |\n'
-md += '\n## Runs\n\n| arm | run | pass | wall s | cost $ | main turns | agents | agent calls | all calls | loom log | error |\n|---|---|---|---|---|---|---|---|---|---|---|\n'
-for (const r of rows) md += '| ' + [r.arm, r.run, r.pass + '/' + r.total, f(r.wallS, 1), f(r.costUsd, 4), r.mainTurns ?? 'n/a', r.agents, r.agentCalls, r.modelCalls, r.loom ? JSON.stringify(r.loom.kinds) : '-', (r.error ?? '').replace(/\|/g, '/')].join(' | ') + ' |\n'
+for (const arm of labels) for (const [k, label, d] of metrics) md += '| ' + arm + ' | ' + label + ' | ' + f(summary[arm][k].mean, d) + ' | ' + f(summary[arm][k].median, d) + ' |\n'
+md += '\n## Runs\n\n| label | run | pass | wall s | cost $ | main turns | agent calls | all calls | loom turns | loom main | posts | wakes/sent | turn s mean | error |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n'
+for (const r of rows) md += '| ' + [r.label, r.run, r.pass + '/' + r.total, f(r.wallS, 1), f(r.costUsd, 4), r.mainTurns ?? 'n/a', r.agentCalls, r.modelCalls, ...(r.loom ? [r.loom.turns, r.loom.mainTurns, r.loom.posts ?? '-', r.loom.wakes ?? ('sent ' + (r.loom.sent ?? '-')), f(r.loom.turnS, 1)] : Array(5).fill('-')), (r.error ?? '').replace(/\|/g, '/')].join(' | ') + ' |\n'
 const outDir = path.join(here, 'results')
 fs.mkdirSync(outDir, { recursive: true })
 fs.writeFileSync(path.join(outDir, stamp + '.json'), JSON.stringify({ stamp, model, runs, summary, rows }, null, 2))
