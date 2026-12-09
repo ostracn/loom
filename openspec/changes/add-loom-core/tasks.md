@@ -29,9 +29,9 @@
 
 ## 5. Roster
 
-- [ ] 5.1 Write the 64 role files from the design roster with least-privilege tool lists, and verify a script check that each has a name, a one-line description, model and tools
+- [x] 5.1 Write the 64 role files from the design roster with least-privilege tool lists, and verify a script check that each has a name, a one-line description, model and tools
 - [ ] 5.2 Add the shared rules block at spawn, and verify with a test that a spawned role's instructions contain it
-- [ ] 5.3 Generate the spawn-guidance skills from the role files, and verify regenerating after a role edit changes the skill
+- [x] 5.3 Generate the spawn-guidance skills from the role files, and verify regenerating after a role edit changes the skill
 
 ## 6. Metrics and errors
 
