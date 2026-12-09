@@ -33,7 +33,7 @@ test('a read while another agent writes records the version without reading the 
   expect(s.events.some(x => x.type === 'outside-change')).toBe(false)
   expect(s.g.versions.version(X + '\0' + A)).toBe(2)
   s.g.release('a1', A)
-  expect((await edit(s, 'a2', A, 'three')).denied).toContain('changed since you read it')
+  expect((await edit(s, 'a2', A, 'three', { tool: 'Write' })).denied).toContain('changed since you read it')
 })
 
 test('the claim is taken before the file is read', async () => {

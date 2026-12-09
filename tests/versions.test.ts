@@ -37,7 +37,7 @@ test('stale edit is denied with the diff, re-read lets it through', async () => 
   await read(s, 'a2', A)
   await edit(s, 'a1', A, 'one\nTWO\nthree')
   s.g.release('a1', A)
-  const r = await edit(s, 'a2', A, 'mine')
+  const r = await edit(s, 'a2', A, 'mine', { tool: 'Write' })
   expect(r.denied).toContain('v1')
   expect(r.denied).toContain('v2')
   expect(r.denied).toContain('-two')
@@ -46,7 +46,7 @@ test('stale edit is denied with the diff, re-read lets it through', async () => 
   expect(s.fs.get(A)).toBe('one\nTWO\nthree')
   expect(s.g.claims.list()).toEqual([])
   await read(s, 'a2', A)
-  expect((await edit(s, 'a2', A, 'mine')).denied).toBe(undefined)
+  expect((await edit(s, 'a2', A, 'mine', { tool: 'Write' })).denied).toBe(undefined)
 })
 
 test('a hand edit is an outside version and makes the reader stale', async () => {
@@ -54,7 +54,7 @@ test('a hand edit is an outside version and makes the reader stale', async () =>
   s.fs.set(A, 'v1')
   await read(s, 'a1', A)
   s.fs.set(A, 'by hand')
-  const r = await edit(s, 'a1', A, 'agent')
+  const r = await edit(s, 'a1', A, 'agent', { tool: 'Write' })
   expect(r.denied).toContain('outside')
   expect(r.denied).toContain('+by hand')
   expect(s.events.some(e => e.type === 'outside-change')).toBe(true)
@@ -70,7 +70,7 @@ test('a change made through Bash is caught the same way', async () => {
     s.fs.set(A, 'a\nc')
     return {}
   })
-  const r = await edit(s, 'a2', A, 'x')
+  const r = await edit(s, 'a2', A, 'x', { tool: 'Write' })
   expect(r.denied).toContain('-b')
   expect(r.denied).toContain('+c')
 })

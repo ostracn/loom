@@ -165,12 +165,22 @@ test('a second writer and the holder each get one notice per file, not one per w
   expect(s.g.claims.holder(X, A)?.holderId).toBe('a1')
 })
 
-test('the stale-read check still refuses a second writer whose read is old', async () => {
+test('an anchored Edit on a stale file passes and the writer gets a notice', async () => {
   const s = sim([agent('a1', 'builder'), agent('a2', 'tester')])
   s.fs.set(A, 'x')
   await read(s, 'a2', A)
   await edit(s, 'a1', A, 'y')
   const r = await edit(s, 'a2', A, 'z')
+  expect(r.denied).toBe(undefined)
+  expect(r.notices!.join('\n')).toContain('changed since you read it (v1 -> v2')
+})
+
+test('the stale-read check still refuses a second writer whose read is old', async () => {
+  const s = sim([agent('a1', 'builder'), agent('a2', 'tester')])
+  s.fs.set(A, 'x')
+  await read(s, 'a2', A)
+  await edit(s, 'a1', A, 'y')
+  const r = await edit(s, 'a2', A, 'z', { tool: 'Write' })
   expect(r.denied).toContain('changed since you read it')
   expect(s.g.claims.holder(X, A)?.holderId).toBe('a1')
 })

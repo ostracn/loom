@@ -181,7 +181,9 @@ export class Gate {
           if (isOutside) this.bus.emit({ type: 'outside-change', worktree: t.worktree, path: t.path, version: verNo })
         }
         const stale = this.versions.checkStale(t.entry.id, t.key)
-        if (stale) {
+        if (stale && e.tool !== 'Write') {
+          this.notices.queueText([t.entry.id], `loom notice: ${t.path} changed since you read it (v${stale.seen} -> v${stale.current}, by ${stale.lastWriter}); your edit went through on its anchor.`)
+        } else if (stale) {
           undo()
           return this.deny(
             'stale',

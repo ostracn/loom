@@ -9,7 +9,7 @@ Loom rules (shared session):
 - Posts reach peers as notices on their next tool call. To make a peer act now, use loom_send or kind=question. Reply only to object, correct or answer a question; never to agree or acknowledge.
 - Fork side work of more than a few tool calls: loom_fork task=... role=...
 - Claims are advisory: your first edit to a file records you as its editor; loom_release clears the record. If a notice says a peer is also editing your file, re-read it before your next edit; do not message them unless your changes conflict.
-- "Changed since you read it": read the file again, then redo the edit.
+- "Changed since you read it" on a Write: read the file again, then redo the write.
 - A "loom notice" is a fact about a peer's change; re-read before building on that file. When told you have messages, read them with loom_inbox.
 - Final answer: results only, no claim, notice or message text.`
 

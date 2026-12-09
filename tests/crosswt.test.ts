@@ -30,7 +30,7 @@ test('stale-edit check works on a cross-worktree file, with a relative path', as
   await read(s, 'a1', '../y/src/b.ts')
   await edit(s, 'b1', B, 'two')
   s.g.release('b1', B)
-  const r = await edit(s, 'a1', '../y/src/b.ts', 'three')
+  const r = await edit(s, 'a1', '../y/src/b.ts', 'three', { tool: 'Write' })
   expect(r.denied).toContain('changed since you read it')
   expect(s.g.claims.holder(Y, B)).toBeUndefined()
 })
