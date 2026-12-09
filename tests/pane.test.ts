@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing'
+import { colorOf, KIND_COLORS } from '../hooks/pane'
 
 const PANE = {
   plugin: 'loom',
@@ -11,9 +12,11 @@ const PANE = {
 const row = (component: string, requestId: string, props: Record<string, unknown>) => ({ plugin: 'loom', component, requestId, surface: 'terminal', props }) as any
 
 const openArgs: any[] = []
+let extra: any[] = []
 let panes: any[] = [{ id: 'loom', title: 'loom', isShown: true, isFocused: true, isPlaced: true }]
 
 function boot($: any, on: any, opened: string[] = [], reports: any[] = []) {
+  extra = []
   const files = new Map<string, string>()
   on('ui.log', () => ({ value: undefined }))
   on('session.id', () => ({ value: 'S1' }))
@@ -27,7 +30,7 @@ function boot($: any, on: any, opened: string[] = [], reports: any[] = []) {
   on('ui.panes', () => ({ value: panes }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('tool.register', (_: any, e: any) => ({ value: { tool: 'mcp__loom__' + e.name } }))
-  on('agent.list', () => ({ value: [{ id: 'a1', type: 'loom:feature-builder', status: 'running', cwd: '/wt/p' }, { id: 'a2', type: 'loom:tester', status: 'running', cwd: '/wt/p' }] as any }))
+  on('agent.list', () => ({ value: [{ id: 'a1', type: 'loom:feature-builder', status: 'running', cwd: '/wt/p' }, { id: 'a2', type: 'loom:tester', status: 'running', cwd: '/wt/p' }, ...extra] as any }))
   on('session.send', () => ({ isDelivered: true as const }))
   on('fs.stat', (_: any, e: any) => (files.has(e.path) ? { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } } : ({ deny: 'missing' } as any)))
   on('fs.read', (_: any, e: any) => ({ value: files.get(e.path) ?? '' }))
@@ -84,7 +87,7 @@ test('/loom says the truth: opened, behind another pane, or waiting', async ($, 
   panes = [{ id: 'loom', title: 'loom', isShown: true, isFocused: true, isPlaced: true }]
 })
 
-test('tabs switch on a press, the Mailbox holds discussion only and Errors shows an unseen badge that clears', async ($, on) => {
+test('tabs switch on a press, the Hive holds discussion only and Errors shows an unseen badge that clears', async ($, on) => {
   boot($, on)
   await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
   await spawn($, 'loom:feature-builder')
@@ -99,22 +102,23 @@ test('tabs switch on a press, the Mailbox holds discussion only and Errors shows
 
   const ui = await $.ui.mount(PANE as any)
   const agents = await texts(ui)
+  expect(agents).toContain('loom  ● 2 live')
   expect(agents).toContain('feature-builder#1')
   expect(agents).toContain('tester#1')
-  expect(agents).toContain('est. cost')
-  expect(agents).toContain('unknown')
+  expect(agents).toContain('conversation')
+  expect(agents).toContain('please retest')
   expect((await ui.find({ type: 'Button', text: /Errors \(\d+\)/ }))?.text).toBeDefined()
 
-  await ui.press({ key: 'mailbox' })
+  await ui.press({ key: 'hive' })
   const mail = await texts(ui)
   expect(mail).toContain('found the leak in parser')
-  expect(mail).toContain('please retest')
   expect(mail).not.toMatch(/claimed|released|claim/)
   expect(mail).not.toContain('a.ts')
 
   await ui.press({ key: 'metrics' })
   const metrics = await texts(ui)
   expect(metrics).toContain('costs are estimates')
+  expect(metrics).toMatch(/Speed[\s\S]*Cost[\s\S]*Work/)
   expect(metrics).toContain('tester#1')
 
   expect(metrics).toContain('main')
@@ -122,7 +126,7 @@ test('tabs switch on a press, the Mailbox holds discussion only and Errors shows
 
   await ui.press({ key: 'errors' })
   expect(await texts(ui)).toContain('turn-error')
-  await ui.press({ key: 'agents' })
+  await ui.press({ key: 'swarm' })
   expect(await ui.find({ type: 'Button', text: /Errors \(\d+\)/ })).toBeUndefined()
   await ui.unmount()
 })
@@ -196,4 +200,100 @@ test('agent.report is never consumed: the main conversation still gets the resul
   expect(reached.length).toBe(1)
   expect(r.text).toBe('RESULT-TEXT')
   expect(r.consumed).toBe(undefined)
+})
+
+const protocol = JSON.stringify({ type: 'idle_notification', from: 'ok-reviewer-1' })
+
+test('swarm: header counts, child indented under its parent, stable colours, activity and threaded conversation', async ($, on) => {
+  boot($, on)
+  await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
+  extra = [{ id: 'a3', type: 'loom:code-reviewer', status: 'running', cwd: '/wt/p', parentId: 'a1' }]
+  await spawn($, 'loom:feature-builder')
+  await spawn($, 'loom:tester')
+  const call = $.tool.call as any
+  await call({ tool: 'mcp__loom__loom_post', kind: 'plan', text: 'add sub() to math', agentId: 'a1' })
+  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 1, text: 'fine by me', agentId: 'a2' })
+  await call({ tool: 'mcp__loom__loom_post', kind: 'idea', text: 'x'.repeat(300), agentId: 'a2' })
+  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 99, text: 'orphan', agentId: 'a2' }).catch(() => {})
+  await call({ tool: 'Edit', file_path: '/wt/p/src/math.js', old_string: 'a', new_string: 'b', agentId: 'a1' })
+  const ui = await $.ui.mount(PANE as any)
+  const all = await ui.findAll({ type: 'Text' })
+  const text = all.map((t: any) => t.text).join('\n')
+  expect(text).toContain('loom  ● 3 live  ○ 0 idle  ✓ 0 done')
+  expect(text).toContain('└ ')
+  expect(text).toContain('Edit math.js')
+  const colour = (name: string) => all.find((t: any) => String(t.text).trim() === name)?.props?.color
+  expect(colour('feature-builder#1')).toBe(colorOf('feature-builder#1'))
+  expect(colorOf('tester#1')).toBe(colorOf('tester#1'))
+  expect(colour('feature-builder#1')).toBeDefined()
+  const kinds = all.filter((t: any) => t.text === 'PLAN' || t.text === 'REPLY')
+  expect(kinds.map((t: any) => t.props.color)).toEqual([KIND_COLORS.plan, KIND_COLORS.reply])
+  expect(text).toMatch(/↳ #2 /)
+  expect(text).not.toContain('x'.repeat(200))
+  await ui.press({ key: 'hive' })
+  const hive = await texts(ui)
+  expect(hive).toMatch(/#3 [\s\S]*IDEA[\s\S]*#1 [\s\S]*PLAN[\s\S]*↳ #2 /)
+  await ui.unmount()
+})
+
+test('reply whose parent is out of view says re #id', async ($, on) => {
+  boot($, on)
+  await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
+  await spawn($, 'loom:feature-builder')
+  const call = $.tool.call as any
+  await call({ tool: 'mcp__loom__loom_post', kind: 'plan', text: 'old', agentId: 'a1' })
+  for (let i = 0; i < 12; i++) await call({ tool: 'mcp__loom__loom_post', kind: 'idea', text: 'filler ' + i, agentId: 'a1' })
+  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 1, text: 'late', agentId: 'a1' })
+  const ui = await $.ui.mount(PANE as any)
+  expect(await texts(ui)).toContain('re #1 ')
+  await ui.unmount()
+})
+
+test('metrics tab has Speed, Cost and Work with the table', async ($, on) => {
+  boot($, on)
+  await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
+  await spawn($, 'loom:tester')
+  await ($.turn.complete as any)({ agentId: 'a2', durationMs: 4000, reason: 'end_turn', answer: 'x', isAborted: false, turnId: 't9', usage: { input_tokens: 10, output_tokens: 5 } })
+  const ui = await $.ui.mount(PANE as any)
+  await ui.press({ key: 'metrics' })
+  const m = await texts(ui)
+  for (const w of ['spawn to first tool', 'turn  p50', 'post to first reply', 'per changed file', 'cache hit', 'plan refusals', 'forks', 'DMs', '1st tool', 'tester#1']) expect(m).toContain(w)
+  await ui.unmount()
+})
+
+test('protocol JSON from a loom teammate draws nothing; others, and ctrl+o, pass', async ($, on) => {
+  boot($, on)
+  on('ui.render', ($: any, e: any) => {
+    const { Text } = $.ui.resolve(e)
+    return Text({ children: 'engine row' })
+  })
+  await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
+  await spawn($, 'loom:code-reviewer', 'tuR')
+  const msg = (text: string, from: string, isExpanded = false) => row('UserMessage', 'u' + Math.random(), { text, origin: { kind: 'unclassified' }, isExpanded, from: { name: from } })
+  const hidden = await $.ui.mount(msg(protocol, 'code-reviewer'))
+  expect(await hidden.find({ type: 'Text' })).toBeUndefined()
+  await hidden.unmount()
+  const other = await $.ui.mount(msg(protocol, 'someone-else'))
+  expect((await other.find({ type: 'Text' }))?.text).toBe('engine row')
+  await other.unmount()
+  const open = await $.ui.mount(msg(protocol, 'code-reviewer', true))
+  expect((await open.find({ type: 'Text' }))?.text).toBe('engine row')
+  await open.unmount()
+  const plain = await $.ui.mount(msg('hello there', 'code-reviewer'))
+  expect((await plain.find({ type: 'Text' }))?.text).toBe('engine row')
+  await plain.unmount()
+})
+
+test('parallel loom spawns: first call draws one summary line, the {} calls draw nothing', async ($, on) => {
+  boot($, on)
+  await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
+  await spawn($, 'loom:feature-builder', 'p1')
+  await spawn($, 'loom:tester', 'p2')
+  const mk = (id: string, input: any) => row('ToolUse', id, { tool: 'Agent', input, tool_use_id: id, isRunning: true, isErrored: false, isInterrupted: false })
+  const first = await $.ui.mount(mk('p1', { subagent_type: 'loom:feature-builder', prompt: 'x' }))
+  expect((await first.find({ type: 'Text' }))?.text).toBe('loom: 2 agents (feature-builder#1, tester#1) running (see /loom)')
+  await first.unmount()
+  const rest = await $.ui.mount(mk('p2', {}))
+  expect(await rest.find({ type: 'Text' })).toBeUndefined()
+  await rest.unmount()
 })

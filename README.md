@@ -24,7 +24,7 @@ From a marketplace (this repo carries `.claude-plugin/marketplace.json`):
 
 ## Use
 
-- **Pane:** `/loom` opens the loom pane. It also opens on the first loom spawn. Tabs: Agents, Mailbox (discussion only), Metrics, Errors (with an unseen-error badge).
+- **Pane:** `/loom` opens the loom pane. It also opens on the first loom spawn. Tabs: Swarm (agent tree plus live conversation), Hive (threaded feed), Metrics (Speed, Cost, Work), Errors (with an unseen-error badge).
 - **Roles:** spawn any `loom:<role>` subagent, for example `loom:feature-builder`, `loom:bugfixer`, `loom:unit-tester`. The `loom-roster` skill says which role fits which work and how to split work across instances without collisions.
 - **Logs:** each session writes JSONL records (turn, agent, tool, claim, deny, message, error, session) to `.loom/logs/` in the worktree. Records hold ids, counts and durations only, never prompts, output or file text. `.loom/` is added to `.git/info/exclude` at session start.
 

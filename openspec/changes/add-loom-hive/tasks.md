@@ -19,9 +19,9 @@
 
 ## 4. Pane and chat
 
-- [ ] 4.1 Swarm, Hive, Metrics, Errors tabs as designed
-- [ ] 4.2 Hide loom teammate protocol messages; one line for grouped loom spawns
-- [ ] 4.3 Tests
+- [x] 4.1 Swarm, Hive, Metrics, Errors tabs as designed
+- [x] 4.2 Hide loom teammate protocol messages; one line for grouped loom spawns
+- [x] 4.3 Tests
 
 ## 5. Verification
 

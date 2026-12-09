@@ -2,19 +2,27 @@ import type { Register } from 'claude-code'
 import { gate } from './state'
 import { MAIN } from './registry'
 import { fault } from './fault'
+import type { Post } from './hive'
 
 const PANE = 'loom'
 const TAB = { plugin: 'loom', key: 'tab' } as const
 const TICK = { plugin: 'loom', key: 'tick' } as const
-const TABS = ['agents', 'mailbox', 'metrics', 'errors'] as const
+const TABS = ['swarm', 'hive', 'metrics', 'errors'] as const
 type Tab = (typeof TABS)[number]
 const SHOWN = 50
+const CHAT = 10
+const WIDTH = 88
+const BATCH_MS = 2000 // spawns this close together belong to one assistant message
 const REDRAW_MS = 250 // at most 4 redraws a second
 
 let opened = false
 let dirty = true
 let lastSig = ''
-const spawnTool = new Map<string, string>() // tool_use_id of a loom Agent call -> agentId
+let actVer = 0
+const spawnTool = new Map<string, { agentId: string; at: number }>() // tool_use_id of a loom Agent call -> agentId
+const loomNames = new Set<string>() // teammate names the model gave loom spawns
+type Act = { text?: string; path?: string; fresh?: boolean; denied?: boolean }
+const act = new Map<string, Act>()
 
 export const isLoomType = (t: unknown) => typeof t === 'string' && t.startsWith('loom:')
 const nameOf = (agentId: string | undefined, fallback: string) => gate.registry.all().find(e => e.id === agentId)?.instance ?? fallback
@@ -34,15 +42,32 @@ const dur = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000))
   return s >= 60 ? Math.floor(s / 60) + 'm' + String(s % 60).padStart(2, '0') + 's' : s + 's'
 }
+const lat = (ms: number | null | undefined) => (ms === null || ms === undefined ? '-' : ms < 1000 ? Math.round(ms) + 'ms' : (ms / 1000).toFixed(1) + 's')
 const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p
 const pad = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '~' : s.padEnd(n))
+const clip = (s: string, n: number) => {
+  const t = s.replace(/\s+/g, ' ')
+  return t.length > n ? t.slice(0, Math.max(0, n - 1)) + '…' : t
+}
+const hhmm = (at: number) => new Date(at).toISOString().slice(11, 16)
+
+const PALETTE = ['cyan', 'magenta', 'yellow', 'green', 'blue', 'cyanBright', 'magentaBright', 'yellowBright', 'greenBright', 'blueBright']
+export const colorOf = (instance: string) => {
+  let h = 2166136261
+  for (let i = 0; i < instance.length; i++) h = Math.imul(h ^ instance.charCodeAt(i), 16777619)
+  return PALETTE[(h >>> 0) % PALETTE.length]!
+}
+export const KIND_COLORS: Record<string, string> = { plan: 'blue', idea: 'yellow', finding: 'green', question: 'magenta', reply: 'cyan', decision: 'redBright', dm: 'gray' }
+
+const GLYPH: Record<string, string> = { running: '●', pending: '●', waiting: '◐', idle: '○', completed: '✓', failed: '✗', killed: '✗', stopped: '✗' }
+const bucket = (e: { isLive: boolean; status: string }) => (!e.isLive ? 'done' : e.status === 'idle' || e.status === 'waiting' ? 'idle' : 'live')
 
 // Everything the drawing shows, as one string: a change in it is a reason to redraw.
 function signature(): string {
   const m = gate.tel.metrics
   let n = 0
   for (const a of m.agents.values()) n += a.turns + a.steps + a.input + a.output + Object.values(a.toolCalls).reduce((x, y) => x + y, 0)
-  return [n, gate.tel.errors.total, gate.tel.errors.unseen, gate.mailbox.messages.length, gate.claims.list().length, gate.registry.all().map(e => e.id + e.status + e.isLive).join()].join('|')
+  return [n, actVer, gate.hive.posts.length, gate.tel.errors.total, gate.tel.errors.unseen, gate.mailbox.messages.length, gate.claims.list().length, gate.registry.all().map(e => e.id + e.status + e.isLive).join()].join('|')
 }
 
 export async function select($: any, tab: Tab) {
@@ -63,64 +88,177 @@ function open($: any, focus = false) {
   return $.ui.open({ id: PANE, title: 'loom', ...(focus ? { focus: true as const } : {}) })
 }
 
-export function agentsView(ui: { Box: any; Text: any }) {
+const slot = (id: string) => {
+  let a = act.get(id)
+  if (!a) act.set(id, (a = {}))
+  return a
+}
+
+function track(e: any): void {
+  if (e.type === 'read' || e.type === 'write' || e.type === 'claim') {
+    const a = slot(e.agentId)
+    a.path = base(e.path)
+    a.fresh = true
+  } else if (e.type === 'post') {
+    const a = slot(e.fromId)
+    a.text = 'posting ' + e.kind
+  } else if (e.type === 'tool') {
+    const a = slot(e.agentId)
+    const t = String(e.tool).replace(/^mcp__loom__/, '')
+    if (t === 'loom_post') a.text = a.text?.startsWith('posting') ? a.text : 'posting'
+    else if (t === 'loom_send') a.text = 'messaging'
+    else if (t === 'loom_fork') a.text = 'forking'
+    else if (t === 'loom_hive') a.text = 'reading hive'
+    else a.text = t + (a.fresh && a.path ? ' ' + a.path : '')
+    a.fresh = false
+    a.denied = e.denied === true
+  } else return
+  actVer++
+}
+
+type Conv = { at: number; id?: number; who: string; kind: string; text: string; re?: number; files?: string[] }
+const fromPosts = (): Conv[] => gate.hive.posts.map((p: Post) => ({ at: p.at, id: p.id, who: p.from, kind: p.kind, text: p.text, re: p.re, files: p.files }))
+const directs = (): Conv[] =>
+  gate.mailbox.messages.filter(m => m.kind === 'direct').map(m => ({ at: m.at, who: m.from, kind: 'dm', text: (m.to.length ? '-> ' + m.to.map(id => nameOf(id, id)).join(', ') + ': ' : '') + m.text }))
+
+// Newest CHAT items, oldest first; a reply sits under its parent when that is in view, else it says "re #id".
+function conversation(ui: { Box: any; Text: any }) {
   const { Box, Text } = ui
-  const now = Date.now()
-  const rows = gate.registry.all().filter(e => e.id !== MAIN)
-  if (!rows.length) return <Text dimColor>No loom agents yet.</Text>
-  const held = new Map<string, number>()
-  for (const c of gate.claims.list()) held.set(c.holderId, (held.get(c.holderId) ?? 0) + 1)
+  const items = [...fromPosts(), ...directs()].sort((a, b) => a.at - b.at).slice(-CHAT)
+  if (!items.length) return <Text dimColor>No conversation yet.</Text>
+  const inView = new Set(items.filter(i => i.id !== undefined).map(i => i.id))
+  const kids = new Map<number, Conv[]>()
+  const roots: Conv[] = []
+  for (const i of items) {
+    if (i.kind === 'reply' && i.re !== undefined && inView.has(i.re)) kids.set(i.re, [...(kids.get(i.re) ?? []), i])
+    else roots.push(i)
+  }
+  const line = (i: Conv, nested: boolean) => {
+    const head = nested ? `  ↳ #${i.id} ` : hhmm(i.at) + ' '
+    const mid = i.who + ' '
+    const re = !nested && i.kind === 'reply' && i.re !== undefined ? 're #' + i.re + ' ' : ''
+    const room = WIDTH - head.length - mid.length - i.kind.length - 1 - re.length
+    return (
+      <Box flexDirection="row">
+        <Text dimColor>{head}</Text>
+        <Text color={colorOf(i.who)}>{mid}</Text>
+        <Text color={KIND_COLORS[i.kind]} bold>{i.kind.toUpperCase()}</Text>
+        <Text>{' ' + re + clip(i.text, room)}</Text>
+      </Box>
+    )
+  }
   return (
     <Box flexDirection="column">
-      <Text bold>{pad('instance', 20)}{pad('role', 16)}{pad('worktree', 14)}{pad('status', 10)}{pad('turns', 6)}{pad('tokens', 8)}{pad('est. cost', 11)}{pad('claims', 7)}elapsed</Text>
-      {rows.map(e => {
-        const a = gate.tel.metrics.agents.get(e.id)
-        const end = a?.endedAt ?? (e.isLive ? now : undefined)
-        return (
-          <Text dimColor={!e.isLive}>
-            {pad(e.instance, 20)}{pad(e.role, 16)}{pad(base(e.worktree), 14)}{pad(e.status, 10)}{pad(String(a?.turns ?? 0), 6)}{pad(a ? tok(a.input + a.output) : 'unknown', 8)}{pad(a ? cost(a.costUsd, a.costUnknown) : 'unknown', 11)}{pad(String(held.get(e.id) ?? 0), 7)}{end === undefined ? 'unknown' : dur(end - e.startTime)}
-          </Text>
-        )
-      })}
+      {roots.flatMap(r => [line(r, false), ...(r.id !== undefined ? (kids.get(r.id) ?? []) : []).map(k => line(k, true))])}
     </Box>
   )
 }
 
-// Announcements and direct or role-addressed messages only: gate.mailbox holds nothing else (claim, release and change notices never enter it).
-export function mailboxView(ui: { Box: any; Text: any }) {
+export function swarmView(ui: { Box: any; Text: any }) {
   const { Box, Text } = ui
-  const ms = [...gate.mailbox.messages].reverse().slice(0, SHOWN)
-  if (!ms.length) return <Text dimColor>No messages yet.</Text>
+  const now = Date.now()
+  const rows = gate.registry.all().filter(e => e.id !== MAIN)
+  const held = new Map<string, number>()
+  for (const c of gate.claims.list()) held.set(c.holderId, (held.get(c.holderId) ?? 0) + 1)
+  const ids = new Set(rows.map(e => e.id))
+  const kids = new Map<string, typeof rows>()
+  const roots: typeof rows = []
+  for (const e of rows) {
+    if (e.parentId && ids.has(e.parentId) && e.parentId !== e.id) kids.set(e.parentId, [...(kids.get(e.parentId) ?? []), e])
+    else roots.push(e)
+  }
+  const seen = new Set<string>()
+  const draw = (e: (typeof rows)[number], depth: number): any[] => {
+    if (seen.has(e.id)) return []
+    seen.add(e.id)
+    const a = gate.tel.metrics.agents.get(e.id)
+    const x = act.get(e.id)
+    const g = x?.denied && e.isLive ? '◐' : (GLYPH[e.status] ?? '●')
+    const activity = !e.isLive ? e.status : x?.text ?? (bucket(e) === 'idle' ? 'idle' : 'starting')
+    const n = held.get(e.id) ?? 0
+    const prefix = depth ? '  '.repeat(depth - 1) + '└ ' : ''
+    const end = a?.endedAt ?? (e.isLive ? now : undefined)
+    const self = (
+      <Box flexDirection="row">
+        <Text dimColor={!e.isLive}>{prefix + g + ' '}</Text>
+        <Text color={colorOf(e.instance)} bold>{pad(e.instance, Math.max(10, 22 - prefix.length))}</Text>
+        <Text dimColor={!e.isLive}>{pad(activity, 26) + pad(n + ' cl', 6) + pad(a ? cost(a.costUsd, a.costUnknown) : 'unknown', 9) + (a?.turns ?? 0) + 't ' + (end === undefined ? '' : dur(end - e.startTime))}</Text>
+      </Box>
+    )
+    return [self, ...(kids.get(e.id) ?? []).flatMap(k => draw(k, depth + 1))]
+  }
   return (
     <Box flexDirection="column">
-      {ms.map(m => (
-        <Text>
-          {m.kind === 'post' ? 'post    ' : 'direct  '} {m.from}
-          {m.kind === 'direct' ? ' -> ' + (m.to.map(id => nameOf(id, id)).join(', ') || 'nobody') : ''}: {m.text}
-        </Text>
-      ))}
+      {rows.length ? roots.flatMap(r => draw(r, 0)) : <Text dimColor>No loom agents yet.</Text>}
+      <Text bold>conversation</Text>
+      {conversation(ui)}
     </Box>
   )
+}
+
+export function hiveView(ui: { Box: any; Text: any }) {
+  const { Box, Text } = ui
+  const posts = gate.hive.posts
+  if (!posts.length) return <Text dimColor>The hive is empty.</Text>
+  const ids = new Set(posts.map(p => p.id))
+  const kids = new Map<number, Post[]>()
+  const roots: Post[] = []
+  for (const p of posts) {
+    if (p.re !== undefined && ids.has(p.re)) kids.set(p.re, [...(kids.get(p.re) ?? []), p])
+    else roots.push(p)
+  }
+  const last = (p: Post): number => Math.max(p.id, ...(kids.get(p.id) ?? []).map(last))
+  const draw = (p: Post, depth: number): any[] => {
+    const ind = depth ? '  '.repeat(depth) + '↳ ' : ''
+    const head = `${ind}#${p.id} ${hhmm(p.at)} `
+    const room = WIDTH - head.length - p.from.length - p.kind.length - 2
+    const self = (
+      <Box flexDirection="column">
+        <Box flexDirection="row">
+          <Text dimColor>{head}</Text>
+          <Text color={colorOf(p.from)}>{p.from + ' '}</Text>
+          <Text color={KIND_COLORS[p.kind]} bold>{p.kind.toUpperCase()}</Text>
+          <Text>{' ' + clip(p.text, room)}</Text>
+        </Box>
+        {p.files?.length ? <Text dimColor>{'  '.repeat(depth + 1) + 'files: ' + clip(p.files.join(', '), WIDTH - 10 - depth * 2)}</Text> : null}
+      </Box>
+    )
+    return [self, ...(kids.get(p.id) ?? []).flatMap(k => draw(k, depth + 1))]
+  }
+  const threads = [...roots].sort((a, b) => last(b) - last(a)).slice(0, SHOWN)
+  return <Box flexDirection="column">{threads.flatMap(r => draw(r, 0))}</Box>
 }
 
 export function metricsView(ui: { Box: any; Text: any }) {
   const { Box, Text } = ui
-  const t = gate.tel.metrics.totals(Date.now())
-  const per = [...gate.tel.metrics.agents.values()]
+  const now = Date.now()
+  const t = gate.tel.metrics.totals(now)
+  const per = [...gate.tel.metrics.agents.values()].filter(a => a.id !== MAIN)
+  const usd = (n: number | null | undefined, unknown = false) => (unknown || n === null || n === undefined ? 'unknown' : '~$' + n.toFixed(4))
+  const dms = gate.mailbox.messages.filter(m => m.kind === 'direct').length
+  const reg = new Map(gate.registry.all().map(e => [e.id, e]))
+  const pair = (a: number | null, b: number | null) => `p50 ${lat(a)}  p95 ${lat(b)}`
   return (
     <Box flexDirection="column">
-      <Text bold>Session (costs are estimates)</Text>
-      <Text>subagents {t.agents}, peak concurrent {t.peakConcurrent}, wall {dur(t.wallMs)}</Text>
-      <Text>turns {t.turns}, steps {t.steps}, tool calls {t.toolCalls} ({t.toolErrors} errors)</Text>
-      <Text>tokens in {tok(t.input)} out {tok(t.output)}, cache read {tok(t.cacheRead)} write {tok(t.cacheWrite)}</Text>
-      <Text>subagents cost {cost(t.costUsd, t.costUnknown)}, main cost {cost(t.mainCostUsd, t.mainCostUnknown)}</Text>
-      <Text>claims {t.claims}, denied {t.deniedClaim + t.deniedStale}, messages sent {t.sent}</Text>
-      <Text bold>{pad('instance', 20)}{pad('turns', 6)}{pad('in', 8)}{pad('out', 8)}{pad('tools', 7)}{pad('denied', 7)}{pad('mean turn', 10)}est. cost</Text>
-      {per.map(a => (
-        <Text>
-          {pad(a.instance, 20)}{pad(String(a.turns), 6)}{pad(tok(a.input), 8)}{pad(tok(a.output), 8)}{pad(String(Object.values(a.toolCalls).reduce((x, y) => x + y, 0)), 7)}{pad(String(a.deniedClaim + a.deniedStale), 7)}{pad(dur(gate.tel.metrics.turnMeanMs(a)), 10)}{cost(a.costUsd, a.costUnknown)}
-        </Text>
-      ))}
+      <Text bold>Speed</Text>
+      <Text>spawn to first tool  {pair(t.firstToolP50Ms, t.firstToolP95Ms)}</Text>
+      <Text>turn  {pair(t.turnP50Ms, t.turnP95Ms)}   tool  {pair(t.toolP50Ms, t.toolP95Ms)}</Text>
+      <Text>post to first reply  p50 {lat(t.replyP50Ms)}</Text>
+      <Text bold>Cost (costs are estimates)</Text>
+      <Text>total {usd(t.costUsd, t.costUnknown)}   main {usd(t.mainCostUsd, t.mainCostUnknown)}   per agent {usd(t.agents ? t.costUsd / t.agents : null, t.costUnknown)}</Text>
+      <Text>per changed file {usd(t.costPerChangedFileUsd, t.costUnknown)}   per post {usd(t.costPerPostUsd, t.costUnknown)}   cache hit {t.cacheHitRate === null ? '-' : Math.round(t.cacheHitRate * 100) + '%'}</Text>
+      <Text bold>Work</Text>
+      <Text>agents {t.agents}  peak {t.peakConcurrent}  turns {t.turns}  tool calls {t.toolCalls}  claims {t.claims}</Text>
+      <Text>denials {t.deniedClaim + t.deniedStale}  plan refusals {t.deniedPlan}  posts {t.posts}  replies {t.postsByKind.reply ?? 0}  forks {t.forks}  DMs {dms}</Text>
+      <Text bold>{pad('instance', 20)}{pad('status', 11)}{pad('turns', 6)}{pad('tokens', 8)}{pad('est. cost', 11)}{pad('1st tool', 9)}elapsed</Text>
+      {per.map(a => {
+        const e = reg.get(a.id)
+        return (
+          <Text>
+            {pad(a.instance, 20)}{pad(e?.status ?? a.status, 11)}{pad(String(a.turns), 6)}{pad(tok(a.input + a.output), 8)}{pad(cost(a.costUsd, a.costUnknown), 11)}{pad(lat(a.firstToolMs), 9)}{dur((a.endedAt ?? now) - a.startedAt)}
+          </Text>
+        )
+      })}
     </Box>
   )
 }
@@ -141,13 +279,22 @@ export function errorsView(ui: { Box: any; Text: any }) {
   )
 }
 
-const VIEWS = { agents: agentsView, mailbox: mailboxView, metrics: metricsView, errors: errorsView }
-const LABEL = { agents: 'Agents', mailbox: 'Mailbox', metrics: 'Metrics', errors: 'Errors' }
+export function headerLine(): string {
+  const subs = gate.registry.all().filter(e => e.id !== MAIN)
+  const n = { live: 0, idle: 0, done: 0 }
+  for (const e of subs) n[bucket(e)]++
+  const t = gate.tel.metrics.totals(Date.now())
+  const unseen = gate.tel.errors.unseen
+  return `loom  ● ${n.live} live  ○ ${n.idle} idle  ✓ ${n.done} done   ${t.costUnknown ? '~$?' : '~$' + t.costUsd.toFixed(3)}   turn p50 ${lat(t.turnP50Ms)}   posts ${t.posts}${unseen > 0 ? '   ⚠ ' + unseen : ''}`
+}
+
+const VIEWS = { swarm: swarmView, hive: hiveView, metrics: metricsView, errors: errorsView }
+const LABEL = { swarm: 'Swarm', hive: 'Hive', metrics: 'Metrics', errors: 'Errors' }
 
 // Called from register.ts's session.start: a second session.start hook without a matcher is refused.
 export async function paneStart($: any): Promise<void> {
   try {
-    await $.command.register({ name: 'loom', description: 'Show the loom pane: agents, mailbox, metrics, errors' })
+    await $.command.register({ name: 'loom', description: 'Show the loom pane: swarm, hive, metrics, errors' })
     $.clock.every(REDRAW_MS, () => void bump($).catch(err => fault('pane.bump', err)))
   } catch (err) {
     fault('pane.session.start', err)
@@ -157,7 +304,8 @@ export async function paneStart($: any): Promise<void> {
 // Called from register.ts's agent.spawn: the pane opens once, at the first loom spawn; /loom opens it again at any time.
 export function paneSpawn($: any, e: any, agentId: string): void {
   if (!isLoomType(e.subagentType)) return
-  if (e.tool_use_id) spawnTool.set(e.tool_use_id, agentId)
+  if (e.tool_use_id) spawnTool.set(e.tool_use_id, { agentId, at: Date.now() })
+  if (typeof e.name === 'string') loomNames.add(e.name.toLowerCase())
   if (opened) return
   opened = true
   try {
@@ -167,9 +315,40 @@ export function paneSpawn($: any, e: any, agentId: string): void {
   }
 }
 
+// The loom calls of the same assistant message as this one: spawns that landed within BATCH_MS of each other.
+function batchOf(toolUseId: string): string[] {
+  const all = [...spawnTool].sort((a, b) => a[1].at - b[1].at)
+  const i = all.findIndex(([id]) => id === toolUseId)
+  if (i < 0) return []
+  let lo = i
+  while (lo > 0 && all[lo]![1].at - all[lo - 1]![1].at <= BATCH_MS) lo--
+  let hi = i
+  while (hi < all.length - 1 && all[hi + 1]![1].at - all[hi]![1].at <= BATCH_MS) hi++
+  return all.slice(lo, hi + 1).map(([id]) => id)
+}
+
+const sameName = (a: string, b: string) => a === b || a.replace(/-\d+$/, '') === b.replace(/-\d+$/, '')
+// Host protocol JSON ({"type": "idle_notification", ...}) is plumbing, not conversation.
+function isProtocol(text: unknown): any {
+  if (typeof text !== 'string' || !text.trimStart().startsWith('{')) return undefined
+  try {
+    const o = JSON.parse(text)
+    return o && typeof o === 'object' && !Array.isArray(o) && typeof o.type === 'string' ? o : undefined
+  } catch {
+    return undefined
+  }
+}
+function fromLoom(name: string | undefined): boolean {
+  if (!name) return false
+  const n = name.toLowerCase()
+  if ([...loomNames].some(x => sameName(x, n))) return true
+  return gate.registry.all().some(e => e.id !== MAIN && e.isLoom && [e.instance, e.role, e.id, e.role + '-' + e.instance.split('#')[1]].some(x => sameName(x.toLowerCase(), n)))
+}
+
 export const register: Register = on => {
-  gate.bus.on(() => {
+  gate.bus.on(e => {
     dirty = true
+    track(e)
   })
 
   on('command.run', { command: 'loom' } as any, async ($: any) => {
@@ -190,33 +369,53 @@ export const register: Register = on => {
     const { Box, Button, Text } = ui
     const { value: stored } = await $.state.get(TAB)
     await $.state.get(TICK) // subscribes this drawing to every bump
-    const tab: Tab = TABS.includes(stored) ? stored : 'agents'
+    const tab: Tab = TABS.includes(stored) ? stored : 'swarm'
     const body = VIEWS[tab](ui)
     if (tab === 'errors') gate.tel.errors.markSeen()
     const unseen = gate.tel.errors.unseen
     return (
       <Box flexDirection="column">
+        <Text bold>{headerLine()}</Text>
         <Box flexDirection="row">
-          {TABS.map(t => (
-            <Button key={t} hotkey={String(TABS.indexOf(t) + 1)} onPress={() => select($, t)}>
-              {(t === tab ? '[' + LABEL[t] + ']' : LABEL[t]) + (t === 'errors' && unseen > 0 ? ' (' + unseen + ')' : '') + '  '}
-            </Button>
-          ))}
+          {TABS.map(t => {
+            const label = (TABS.indexOf(t) + 1) + ' ' + LABEL[t] + (t === 'errors' && unseen > 0 ? ' (' + unseen + ')' : '')
+            return (
+              <Button key={t} hotkey={String(TABS.indexOf(t) + 1)} onPress={() => select($, t)}>
+                {(t === tab ? '[' + label + ']' : ' ' + label + ' ') + ' '}
+              </Button>
+            )
+          })}
         </Box>
         {body}
       </Box>
     )
   })
 
-  // One quiet line per loom spawn in the main chat. The rows stay as a stub until the owner confirms removal visually.
+  // One quiet line per loom spawn in the main chat; parallel spawns share the first call's line and the rest draw nothing.
   on('ui.render', { component: 'ToolUse' } as any, async ($: any, e: any, next: any) => {
     const input: any = e.props.input
-    if (e.props.tool !== 'Agent' || !isLoomType(input?.subagent_type)) return next(e)
+    if (e.props.tool !== 'Agent') return next(e)
+    const known = spawnTool.get(e.props.tool_use_id)
+    const empty = !input || typeof input !== 'object' || Object.keys(input).length === 0
+    if (empty && known) {
+      const { Box } = $.ui.resolve(e)
+      await tickSub($)
+      return <Box />
+    }
+    if (!isLoomType(input?.subagent_type)) return next(e)
+    if (typeof input.name === 'string') loomNames.add(input.name.toLowerCase())
     const { Text } = $.ui.resolve(e)
     await tickSub($)
-    const id = spawnTool.get(e.props.tool_use_id)
-    const name = nameOf(id, String(input.subagent_type).replace(/^loom:/, ''))
-    return <Text dimColor>{stub(name, statusOf(id))}</Text>
+    const batch = batchOf(e.props.tool_use_id)
+    if (batch.length > 1) {
+      const ids = batch.map(b => spawnTool.get(b)!.agentId)
+      const counts = new Map<string, number>()
+      for (const a of ids) counts.set(statusOf(a), (counts.get(statusOf(a)) ?? 0) + 1)
+      const what = [...counts].map(([s, n]) => (counts.size > 1 ? n + ' ' : '') + s).join(', ')
+      return <Text dimColor>{`loom: ${ids.length} agents (${ids.map(a => nameOf(a, a)).join(', ')}) ${what} (see /loom)`}</Text>
+    }
+    const name = nameOf(known?.agentId, String(input.subagent_type).replace(/^loom:/, ''))
+    return <Text dimColor>{stub(name, statusOf(known?.agentId))}</Text>
   })
 
   // Claude Code folds parallel Agent calls into a ToolGroup: all loom -> one line; mixed -> unfold so each call is its own ToolUse row (loom ones stubbed, others normal).
@@ -229,7 +428,7 @@ export const register: Register = on => {
     const { Text } = $.ui.resolve(e)
     const counts = new Map<string, number>()
     for (const c of loom) {
-      const s = statusOf(spawnTool.get(c.tool_use_id))
+      const s = statusOf(spawnTool.get(c.tool_use_id)?.agentId)
       counts.set(s, (counts.get(s) ?? 0) + 1)
     }
     const what = [...counts].map(([s, n]) => (counts.size > 1 ? n + ' ' : '') + s).join(', ')
@@ -239,14 +438,23 @@ export const register: Register = on => {
   on('ui.render', { component: 'UserMessage' } as any, async ($: any, e: any, next: any) => {
     const id = e.props.task?.id
     const who = id && gate.registry.all().find(x => x.id === id && x.id !== MAIN)
-    if (e.props.origin?.kind !== 'task-notification' || !who) return next(e)
+    if (e.props.origin?.kind === 'task-notification' && who) {
+      await tickSub($)
+      const { Text } = $.ui.resolve(e)
+      return <Text dimColor>{stub(who.instance, statusOf(who.id))}</Text>
+    }
+    if (e.props.isExpanded) return next(e)
+    const o = isProtocol(e.props.text)
+    if (!o) return next(e)
     await tickSub($)
-    const { Text } = $.ui.resolve(e)
-    return <Text dimColor>{stub(who.instance, statusOf(who.id))}</Text>
+    if (!fromLoom(e.props.from?.name ?? (typeof o.from === 'string' ? o.from : undefined))) return next(e)
+    const { Box } = $.ui.resolve(e)
+    return <Box />
   })
 
   on('ui.render', { component: 'AgentRow' } as any, async ($: any, e: any, next: any) => {
     if (!isLoomType(e.props.type)) return next(e)
+    if (typeof e.props.name === 'string') loomNames.add(e.props.name.toLowerCase())
     await tickSub($)
     return next({ ...e, props: { ...e.props, body: stub(nameOf(e.props.id, e.props.type), statusOf(e.props.id)) } })
   })
