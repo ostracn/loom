@@ -10,6 +10,9 @@ const PANE = {
 
 const row = (component: string, requestId: string, props: Record<string, unknown>) => ({ plugin: 'loom', component, requestId, surface: 'terminal', props }) as any
 
+const openArgs: any[] = []
+let panes: any[] = [{ id: 'loom', title: 'loom', isShown: true, isFocused: true, isPlaced: true }]
+
 function boot($: any, on: any, opened: string[] = [], reports: any[] = []) {
   const files = new Map<string, string>()
   on('ui.log', () => ({ value: undefined }))
@@ -18,8 +21,10 @@ function boot($: any, on: any, opened: string[] = [], reports: any[] = []) {
   on('command.register', () => ({ value: { command: 'loom' } }))
   on('ui.open', (_: any, e: any) => {
     opened.push(e.id)
+    openArgs.push(e)
     return { value: { isPlaced: true } }
   })
+  on('ui.panes', () => ({ value: panes }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('tool.register', (_: any, e: any) => ({ value: { tool: 'mcp__loom__' + e.name } }))
   on('agent.list', () => ({ value: [{ id: 'a1', type: 'loom:feature-builder', status: 'running', cwd: '/wt/p' }, { id: 'a2', type: 'loom:tester', status: 'running', cwd: '/wt/p' }] as any }))
@@ -57,6 +62,26 @@ test('the pane opens on the first loom spawn only, and by /loom', async ($, on) 
   const r: any = await ($.command.run as any)({ command: 'loom', args: '' })
   expect(opened).toEqual(['loom', 'loom'])
   expect(String(r.text ?? r.result?.text)).toContain('loom pane opened')
+  expect(openArgs.map(a => a.focus)).toEqual([undefined, true])
+})
+
+test('/loom says the truth: opened, behind another pane, or waiting', async ($, on) => {
+  boot($, on)
+  await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
+  const run = async () => {
+    const r: any = await ($.command.run as any)({ command: 'loom', args: '' })
+    return String(r.text ?? r.result?.text)
+  }
+  expect(await run()).toBe('loom pane opened.')
+  panes = [
+    { id: 'diff', title: 'Diff', isShown: true, isFocused: false, isPlaced: true },
+    { id: 'loom', title: 'loom', isShown: false, isFocused: false, isPlaced: true },
+  ]
+  expect(await run()).toContain('opened behind Diff')
+  panes = [{ id: 'loom', title: 'loom', isShown: false, isFocused: false, isPlaced: false }]
+  expect(await run()).toMatch(/^loom: waiting: /)
+  expect(await run()).not.toContain('opened')
+  panes = [{ id: 'loom', title: 'loom', isShown: true, isFocused: true, isPlaced: true }]
 })
 
 test('tabs switch on a press, the Mailbox holds discussion only and Errors shows an unseen badge that clears', async ($, on) => {
@@ -104,16 +129,46 @@ test('the main chat gets one quiet line per loom spawn, in every place a spawn s
   await spawn($, 'loom:feature-builder', 'tu1')
   const use = { tool: 'Agent', input: { subagent_type: 'loom:feature-builder', prompt: 'x' }, tool_use_id: 'tu1', isRunning: true, isErrored: false, isInterrupted: false }
   const ui = await $.ui.mount(row('ToolUse', 'tu1', use))
-  expect((await ui.find({ type: 'Text' }))?.text).toBe('loom: feature-builder#1 started (see /loom)')
+  expect((await ui.find({ type: 'Text' }))?.text).toBe('loom: feature-builder#1 running (see /loom)')
   await ui.unmount()
+  // the Agent call has returned (isRunning false) but the agent still runs: the stub follows the registry
+  const back = await $.ui.mount(row('ToolUse', 'tu1', { ...use, isRunning: false }))
+  expect((await back.find({ type: 'Text' }))?.text).toBe('loom: feature-builder#1 running (see /loom)')
+  await back.unmount()
 
   const group = await $.ui.mount(row('ToolGroup', 'g1', { calls: [use, { ...use, tool_use_id: 'tu2' }], isActive: true, isExpanded: false }))
-  expect((await group.find({ type: 'Text' }))?.text).toBe('loom: 2 agents started (see /loom)')
+  expect((await group.find({ type: 'Text' }))?.text).toBe('loom: 2 agents running (see /loom)')
   await group.unmount()
 
   const note = await $.ui.mount(row('UserMessage', 'm1', { text: 'done', origin: { kind: 'task-notification' }, isExpanded: false, task: { id: 'a1', status: 'completed' } }))
-  expect((await note.find({ type: 'Text' }))?.text).toBe('loom: feature-builder#1 completed (see /loom)')
+  expect((await note.find({ type: 'Text' }))?.text).toBe('loom: feature-builder#1 running (see /loom)')
   await note.unmount()
+  await ($.agent.report as any)({ agentId: 'a1', subagentType: 'loom:feature-builder', provider: { plugin: 'loom', tier: 'user' }, status: 'completed', text: 'r' })
+  const done = await $.ui.mount(row('UserMessage', 'm2', { text: 'done', origin: { kind: 'task-notification' }, isExpanded: false, task: { id: 'a1', status: 'running' } }))
+  expect((await done.find({ type: 'Text' }))?.text).toBe('loom: feature-builder#1 completed (see /loom)')
+  await done.unmount()
+  const back2 = await $.ui.mount(row('ToolUse', 'tu1', { ...use, isRunning: false }))
+  expect((await back2.find({ type: 'Text' }))?.text).toBe('loom: feature-builder#1 completed (see /loom)')
+  await back2.unmount()
+  const mixed = await $.ui.mount(row('ToolGroup', 'g2', { calls: [use, { ...use, tool_use_id: 'tu9' }], isActive: false, isExpanded: false }))
+  expect((await mixed.find({ type: 'Text' }))?.text).toBe('loom: 2 agents 1 completed, 1 running (see /loom)')
+  await mixed.unmount()
+})
+
+test('a group mixing loom and other agents unfolds so each keeps its own row', async ($, on) => {
+  boot($, on)
+  let seen: any
+  on('ui.render', ($: any, e: any) => {
+    seen = e.props
+    const { Text } = $.ui.resolve(e)
+    return Text({ children: 'engine row' })
+  })
+  await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
+  const mk = (t: string, id: string) => ({ tool: 'Agent', input: { subagent_type: t }, tool_use_id: id, isRunning: false, isErrored: false, isInterrupted: false })
+  const g = await $.ui.mount(row('ToolGroup', 'g3', { calls: [mk('loom:tester', 'a'), mk('Explore', 'b')], isActive: false, isExpanded: false }))
+  expect(seen.isExpanded).toBe(true)
+  expect((await g.find({ type: 'Text' }))?.text).toBe('engine row')
+  await g.unmount()
 })
 
 test('rows that are not loom spawns pass through untouched', async ($, on) => {

@@ -19,6 +19,14 @@ const spawnTool = new Map<string, string>() // tool_use_id of a loom Agent call 
 export const isLoomType = (t: unknown) => typeof t === 'string' && t.startsWith('loom:')
 const nameOf = (agentId: string | undefined, fallback: string) => gate.registry.all().find(e => e.id === agentId)?.instance ?? fallback
 const stub = (name: string, what: string) => `loom: ${name} ${what} (see /loom)`
+// The label comes from loom's registry, never from the Agent call's return (a background spawn returns at once).
+const statusOf = (agentId: string | undefined): string => {
+  const e = gate.registry.all().find(x => x.id === agentId && x.id !== MAIN)
+  if (!e || e.isLive) return 'running'
+  return e.status === 'killed' ? 'stopped' : e.status
+}
+const isLoomCall = (c: any) => c.tool === 'Agent' && isLoomType(c.input?.subagent_type)
+const tickSub = ($: any) => $.state.get(TICK) // subscribes a drawing to every bump
 
 const tok = (n: number) => (n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n))
 const cost = (usd: number | undefined, unknown: boolean) => (unknown || usd === undefined ? 'unknown' : '~$' + usd.toFixed(4))
@@ -51,8 +59,8 @@ async function bump($: any) {
   await $.state.set(TICK, value + 1)
 }
 
-function open($: any) {
-  return $.ui.open({ id: PANE, title: 'loom' })
+function open($: any, focus = false) {
+  return $.ui.open({ id: PANE, title: 'loom', ...(focus ? { focus: true as const } : {}) })
 }
 
 export function agentsView(ui: { Box: any; Text: any }) {
@@ -166,8 +174,15 @@ export const register: Register = on => {
 
   on('command.run', { command: 'loom' } as any, async ($: any) => {
     opened = true
-    await open($)
-    return { text: 'loom pane opened.' }
+    const r: any = await open($, true)
+    let pane: any
+    try {
+      pane = (await $.ui.panes()).find((p: any) => p.id === PANE)
+    } catch {}
+    if (!pane?.isPlaced) return { text: 'loom: waiting: ' + (r?.reason ?? 'the pane is not drawn yet') }
+    if (pane.isShown) return { text: 'loom pane opened.' }
+    const front = (await $.ui.panes()).find((p: any) => p.isShown)
+    return { text: 'loom pane opened behind ' + (front?.title ?? 'another pane') + '; switch pane tabs to bring it forward.' }
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($: any, e: any) => {
@@ -194,30 +209,45 @@ export const register: Register = on => {
   })
 
   // One quiet line per loom spawn in the main chat. The rows stay as a stub until the owner confirms removal visually.
-  on('ui.render', { component: 'ToolUse' } as any, ($: any, e: any, next: any) => {
+  on('ui.render', { component: 'ToolUse' } as any, async ($: any, e: any, next: any) => {
     const input: any = e.props.input
     if (e.props.tool !== 'Agent' || !isLoomType(input?.subagent_type)) return next(e)
     const { Text } = $.ui.resolve(e)
-    const name = nameOf(spawnTool.get(e.props.tool_use_id), String(input.subagent_type).replace(/^loom:/, ''))
-    return <Text dimColor>{stub(name, e.props.isRunning ? 'started' : 'finished')}</Text>
+    await tickSub($)
+    const id = spawnTool.get(e.props.tool_use_id)
+    const name = nameOf(id, String(input.subagent_type).replace(/^loom:/, ''))
+    return <Text dimColor>{stub(name, statusOf(id))}</Text>
   })
 
-  on('ui.render', { component: 'ToolGroup' } as any, ($: any, e: any, next: any) => {
+  // Claude Code folds parallel Agent calls into a ToolGroup: all loom -> one line; mixed -> unfold so each call is its own ToolUse row (loom ones stubbed, others normal).
+  on('ui.render', { component: 'ToolGroup' } as any, async ($: any, e: any, next: any) => {
     const calls: readonly any[] = e.props.calls
-    if (!calls.length || !calls.every(c => c.tool === 'Agent' && isLoomType(c.input?.subagent_type))) return next(e)
+    const loom = calls.filter(isLoomCall)
+    if (!loom.length) return next(e)
+    if (loom.length < calls.length) return next({ ...e, props: { ...e.props, isExpanded: true } })
+    await tickSub($)
     const { Text } = $.ui.resolve(e)
-    return <Text dimColor>{stub(calls.length + ' agents', 'started')}</Text>
+    const counts = new Map<string, number>()
+    for (const c of loom) {
+      const s = statusOf(spawnTool.get(c.tool_use_id))
+      counts.set(s, (counts.get(s) ?? 0) + 1)
+    }
+    const what = [...counts].map(([s, n]) => (counts.size > 1 ? n + ' ' : '') + s).join(', ')
+    return <Text dimColor>{stub(loom.length + ' agents', what)}</Text>
   })
 
-  on('ui.render', { component: 'UserMessage' } as any, ($: any, e: any, next: any) => {
+  on('ui.render', { component: 'UserMessage' } as any, async ($: any, e: any, next: any) => {
     const id = e.props.task?.id
     const who = id && gate.registry.all().find(x => x.id === id && x.id !== MAIN)
     if (e.props.origin?.kind !== 'task-notification' || !who) return next(e)
+    await tickSub($)
     const { Text } = $.ui.resolve(e)
-    return <Text dimColor>{stub(who.instance, e.props.task.status ?? 'ended')}</Text>
+    return <Text dimColor>{stub(who.instance, statusOf(who.id))}</Text>
   })
 
-  on('ui.render', { component: 'AgentRow' } as any, ($: any, e: any, next: any) =>
-    isLoomType(e.props.type) ? next({ ...e, props: { ...e.props, body: stub(nameOf(e.props.id, e.props.type), e.props.status ?? 'running') } }) : next(e),
-  )
+  on('ui.render', { component: 'AgentRow' } as any, async ($: any, e: any, next: any) => {
+    if (!isLoomType(e.props.type)) return next(e)
+    await tickSub($)
+    return next({ ...e, props: { ...e.props, body: stub(nameOf(e.props.id, e.props.type), statusOf(e.props.id)) } })
+  })
 }
