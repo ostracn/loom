@@ -5,7 +5,9 @@ export type LoomEvent =
   | { type: 'read'; agentId: string; worktree: string; path: string; version: number }
   | { type: 'write'; agentId: string; instance: string; worktree: string; path: string; version: number; ok: boolean }
   | { type: 'outside-change'; worktree: string; path: string; version: number }
-  | { type: 'message'; kind: 'announce' | 'direct'; fromId: string; from: string; delivered: string[]; failed: { to: string; reason: string }[] }
+  | { type: 'unversioned'; agentId: string; worktree: string; path: string; reason: string }
+  | { type: 'tool'; agentId: string; tool: string; ms: number; isError: boolean }
+  | { type: 'message'; kind: 'announce' | 'direct'; fromId: string; from: string; delivered: string[]; toIds: string[]; failed: { to: string; reason: string }[] }
   | { type: 'error'; where: string; message: string }
 
 type Handler = (e: LoomEvent) => void

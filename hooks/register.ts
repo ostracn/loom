@@ -1,5 +1,6 @@
 import type { Register } from 'claude-code'
-import { WRITE_TOOLS, type CallInput } from './gate'
+import { WRITE_TOOLS, Unversioned, type CallInput } from './gate'
+import { withRules } from './rules'
 import { ensureExclude, type GitIo } from './exclude'
 import { gate } from './state'
 
@@ -28,11 +29,37 @@ async function readText($: any, p: string): Promise<string | null> {
     return null
   }
   if (st?.kind !== 'file') return null
-  return await $.fs.read(p)
+  if (typeof st.size === 'number' && st.size > MAX_READ) throw new Unversioned(`file is ${st.size} bytes, over the 4 MiB read limit`)
+  try {
+    return await $.fs.read(p)
+  } catch (err) {
+    if (/4 MiB|too large|exceeds/i.test(String(err))) throw new Unversioned('file is over the 4 MiB read limit')
+    throw err
+  }
+}
+
+const MAX_READ = 4 * 1024 * 1024
+let logDir: string | undefined
+let sessionId: string | undefined
+
+const exists = async ($: any, p: string) => {
+  try {
+    await $.fs.stat(p)
+    return true
+  } catch {
+    return false
+  }
 }
 
 const bind = ($: any) => {
-  gate.io = { read: p => readText($, p), now: () => Date.now() }
+  gate.io = { read: p => readText($, p), now: () => Date.now(), exists: p => exists($, p) }
+  gate.tel.write = (p, t) => $.fs.write(p, t)
+  gate.tel.target = () => (logDir && sessionId ? { dir: logDir, sessionId } : undefined)
+  gate.tel.debug = s => {
+    try {
+      $.ui.log(s, { to: 'debug' })
+    } catch {}
+  }
 }
 
 const gitIo = ($: any): GitIo => ({
@@ -53,10 +80,10 @@ const gitIo = ($: any): GitIo => ({
   },
 })
 
-async function refresh($: any, agentId?: string) {
-  if (!gate.registry.needsRefresh(agentId, Date.now())) return
+async function refresh($: any, agentId?: string, force = false) {
+  if (!force && !gate.registry.needsRefresh(agentId, Date.now())) return
   try {
-    gate.registry.update(await $.agent.list(), Date.now())
+    await gate.syncAgents(await $.agent.list())
   } catch (err) {
     gate.bus.emit({ type: 'error', where: 'registry.refresh', message: String(err) })
   }
@@ -94,8 +121,9 @@ async function loomTool($: any, e: any, name: string) {
 export const register: Register = on => {
   on('session.start', async ($: any, e: any, next: any) => {
     bind($)
-    gate.registry.setMain(e.cwd, Date.now())
     try {
+      await gate.setMain(e.cwd)
+      gate.tel.metrics.startedAt = Date.now()
       for (const spec of SPECS) {
         const r = await $.tool.register({ ...spec, isDeferred: false })
         listed.set(r.tool, spec.name)
@@ -104,10 +132,13 @@ export const register: Register = on => {
         gate.claims.load((await $.state.get(CLAIMS)).value ?? [])
         gate.versions.load((await $.state.get(VERSIONS)).value ?? [])
       }
-      await ensureExclude(gitIo($), e.cwd)
+      logDir = gate.registry.get(undefined).worktree + '/.loom/logs'
+      sessionId = await $.session.id()
+      await ensureExclude(gitIo($), logDir.replace(/\/\.loom\/logs$/, ''))
       $.clock.every(5000, () => {
         bind($)
         if (gate.expireIdle()) mirror($)
+        void gate.tel.tick()
       })
     } catch (err) {
       gate.bus.emit({ type: 'error', where: 'session.start', message: String(err) })
@@ -124,7 +155,9 @@ export const register: Register = on => {
     if (WRITE_TOOLS.has(call.tool) || call.tool === 'Read') await refresh($, call.agentId)
     const v = await gate.before(call)
     if ('deny' in v) return { deny: v.deny }
+    const t0 = Date.now()
     const r = await next(e)
+    gate.bus.emit({ type: 'tool', agentId: gate.registry.get(call.agentId).id, tool: e.tool, ms: Date.now() - t0, isError: r?.isError === true })
     await gate.after(call, v.pending, r)
     if (v.pending) mirror($)
     const ctx = gate.deliver(call.agentId)
@@ -135,9 +168,64 @@ export const register: Register = on => {
 
   on('agent.report', async ($: any, e: any, next: any) => {
     try {
-      if (gate.agentEnded(e.agentId)) mirror($)
+      if (gate.agentEnded(e.agentId, e.status)) mirror($)
+      gate.tel.report(e.agentId, e.status)
     } catch (err) {
       gate.bus.emit({ type: 'error', where: 'agent.report', message: String(err) })
+    }
+    return next(e)
+  }).catch(($: any, e: any, next: any) => next(e))
+
+  on('agent.spawn', async ($: any, e: any, next: any) => {
+    const prompt = e.resume || e.fork ? e.prompt : withRules(e.prompt, e.subagentType)
+    const r = await next(prompt === e.prompt ? e : { ...e, prompt })
+    try {
+      if (r?.agentId && !r.deny) {
+        bind($)
+        const parent = gate.registry.get(e.parentAgentId)
+        await gate.noteSpawn({ id: r.agentId, type: e.subagentType, status: 'running', cwd: e.cwd ?? parent.cwd, model: r.model })
+      }
+    } catch (err) {
+      gate.bus.emit({ type: 'error', where: 'agent.spawn', message: String(err) })
+    }
+    return r
+  }).catch(($: any, e: any, next: any) => next(e))
+
+  on('turn.complete', async ($: any, e: any, next: any) => {
+    try {
+      bind($)
+      await refresh($, e.agentId, true)
+      if (e.agentId === undefined) gate.tel.session(await $.session.usage())
+      gate.tel.turn(e)
+    } catch (err) {
+      gate.bus.emit({ type: 'error', where: 'turn.complete', message: String(err) })
+    }
+    return next(e)
+  }).catch(($: any, e: any, next: any) => next(e))
+
+  on('turn.step', async function* ($: any, e: any, next: any) {
+    gate.tel.step(e.agentId)
+    return yield* next(e)
+  })
+
+  on('classic.StopFailure', async ($: any, e: any, next: any) => {
+    gate.tel.apiError(e.agent_id, e.error)
+    return next(e)
+  }).catch(($: any, e: any, next: any) => next(e))
+
+  on('session.compact', async ($: any, e: any, next: any) => {
+    const r = await next(e)
+    if (e.trigger !== 'precompute' && !r?.skip) gate.tel.compaction(e.agentId, e.trigger)
+    return r
+  }).catch(($: any, e: any, next: any) => next(e))
+
+  on('session.end', async ($: any, e: any, next: any) => {
+    try {
+      bind($)
+      gate.tel.session(await $.session.usage())
+      await gate.tel.end(e.reason)
+    } catch (err) {
+      gate.bus.emit({ type: 'error', where: 'session.end', message: String(err) })
     }
     return next(e)
   }).catch(($: any, e: any, next: any) => next(e))

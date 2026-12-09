@@ -67,5 +67,5 @@ export async function sendMessage(d: SendDeps, sender: Entry, kind: 'announce' |
   const bad = results.filter(r => !r.isDelivered)
   const lines = [`Delivered to ${ok.length}: ${ok.map(r => r.to).join(', ') || 'nobody'}.`]
   if (bad.length) lines.push(`Not delivered to ${bad.length}: ${bad.map(r => `${r.to} (${r.reason})`).join('; ')}.`)
-  return { results, text: lines.join(' '), delivered: ok.map(r => r.to), failed: bad.map(r => ({ to: r.to, reason: r.reason ?? '' })) }
+  return { results, text: lines.join(' '), delivered: ok.map(r => r.to), toIds: ok.map(r => r.id), failed: bad.map(r => ({ to: r.to, reason: r.reason ?? '' })) }
 }

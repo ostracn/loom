@@ -64,6 +64,16 @@ export class VersionTable {
     return entry.version
   }
 
+  has(k: string): boolean {
+    return this.e.has(k)
+  }
+
+  markSeen(agentId: string, k: string): number {
+    const v = this.version(k)
+    this.mark(agentId, k, v)
+    return v
+  }
+
   lastSeen(agentId: string, k: string): number | undefined {
     return this.seen.get(agentId)?.get(k)
   }

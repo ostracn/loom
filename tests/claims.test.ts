@@ -110,7 +110,7 @@ test('a failed first write does not leave a claim', async () => {
 
 test('fails closed when the check throws, and logs it', async () => {
   const s = sim([agent('a1', 'builder')])
-  s.g.io = { read: async () => { throw new Error('disk gone') }, now: () => s.clock.t }
+  s.g.io = { read: async () => { throw new Error('disk gone') }, now: () => s.clock.t, exists: async () => false }
   const r = await edit(s, 'a1', A, 'x')
   expect(r.denied).toContain('could not verify the claim')
   expect(s.events.some(e => e.type === 'error' && e.message === 'disk gone')).toBe(true)

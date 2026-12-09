@@ -30,14 +30,14 @@
 ## 5. Roster
 
 - [x] 5.1 Write the 64 role files from the design roster with least-privilege tool lists, and verify a script check that each has a name, a one-line description, model and tools
-- [ ] 5.2 Add the shared rules block at spawn, and verify with a test that a spawned role's instructions contain it
+- [x] 5.2 Add the shared rules block at spawn, and verify with a test that a spawned role's instructions contain it
 - [x] 5.3 Generate the spawn-guidance skills from the role files, and verify regenerating after a role edit changes the skill
 
 ## 6. Metrics and errors
 
-- [ ] 6.1 Track per-agent and per-session metrics from `turn.complete`, `turn.step`, `agent.report`, `$.agent.list()` and gate timing, and verify with tests for turn, agent and session totals
-- [ ] 6.2 Write JSONL turn, agent, tool, claim, deny, error and session records under `.loom/logs/`, and verify with a test that no record contains prompt, output or file text
-- [ ] 6.3 Record every failure kind in error-log, send loom's own faults to the debug log, and keep logging failures non-blocking, and verify with tests for each scenario
+- [x] 6.1 Track per-agent and per-session metrics from `turn.complete`, `turn.step`, `agent.report`, `$.agent.list()` and gate timing, and verify with tests for turn, agent and session totals
+- [x] 6.2 Write JSONL turn, agent, tool, claim, deny, error and session records under `.loom/logs/`, and verify with a test that no record contains prompt, output or file text
+- [x] 6.3 Record every failure kind in error-log, send loom's own faults to the debug log, and keep logging failures non-blocking, and verify with tests for each scenario
 
 ## 7. Pane
 

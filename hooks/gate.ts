@@ -3,15 +3,24 @@ import { ClaimTable, denyText, type Who } from './claims'
 import { Mailbox, sendMessage, type SendFn, type Target } from './messaging'
 import { NoticeQueue } from './notices'
 import { resolvePath } from './paths'
-import { AgentRegistry, type Entry } from './registry'
+import { AgentRegistry, type AgentLite, type Entry } from './registry'
+import { Telemetry } from './telemetry'
 import { VersionTable, vkey } from './versions'
+import { RootFinder } from './worktree'
 
 export const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 export const DEFAULT_IDLE_MS = 120_000
 
-export type GateIo = { read(path: string): Promise<string | null>; now(): number }
+export type GateIo = { read(path: string): Promise<string | null>; now(): number; exists(path: string): Promise<boolean> }
+
+// Thrown by GateIo.read for a file $.fs cannot read whole (over its 4 MiB limit): the edit goes ahead, unversioned.
+export class Unversioned extends Error {
+  constructor(public reason: string) {
+    super(reason)
+  }
+}
 export type CallInput = { tool: string; agentId?: string; file_path?: string; notebook_path?: string; [k: string]: unknown }
-export type Pending = { entry: Entry; worktree: string; path: string; key: string; isNew: boolean; before: number }
+export type Pending = { entry: Entry; worktree: string; path: string; key: string; isNew: boolean; before: number; unversioned?: boolean }
 export type Verdict = { deny: string } | { pending?: Pending }
 export type After = { deny?: unknown; isError?: unknown }
 
@@ -25,45 +34,84 @@ export class Gate {
   readonly registry = new AgentRegistry()
   readonly notices = new NoticeQueue()
   readonly mailbox = new Mailbox()
+  readonly roots = new RootFinder(p => this.io.exists(p))
+  readonly tel: Telemetry
   idleMs = DEFAULT_IDLE_MS
 
-  constructor(public io: GateIo) {}
+  constructor(public io: GateIo, opts: { maxBytes?: number; minMs?: number } = {}) {
+    this.tel = new Telemetry({ bus: this.bus, registry: this.registry, now: () => this.io.now() }, opts)
+  }
+
+  async setMain(cwd: string): Promise<void> {
+    this.registry.setMain(cwd, this.io.now(), await this.roots.root(cwd))
+  }
+
+  // Agents as the engine lists them, each cwd lifted to its worktree root.
+  async syncAgents(list: readonly AgentLite[]): Promise<void> {
+    const withRoot = await Promise.all(list.map(async a => (a.cwd ? { ...a, root: await this.roots.root(a.cwd) } : a)))
+    this.registry.update(withRoot, this.io.now())
+    this.tel.sample(withRoot)
+  }
+
+  async noteSpawn(a: AgentLite): Promise<void> {
+    const lite = a.cwd ? { ...a, root: await this.roots.root(a.cwd) } : a
+    this.registry.add(lite, this.io.now())
+    this.tel.sample([lite])
+    this.tel.spawned()
+  }
 
   private target(e: CallInput) {
     const entry = this.registry.get(e.agentId)
     const raw = e.tool === 'NotebookEdit' ? e.notebook_path ?? e.file_path : e.file_path ?? e.notebook_path
     if (typeof raw !== 'string' || !raw) return undefined
-    const path = resolvePath(entry.worktree, raw)
+    const path = resolvePath(entry.cwd, raw)
     return { entry, worktree: entry.worktree, path, key: vkey(entry.worktree, path) }
   }
 
-  // Runs before the tool. Writes: claim, then stale check, all synchronous after the one disk read, and failing closed.
+  // Runs before the tool. A write claims first (synchronous, before any await), then reads the file: no other loom write
+  // can be in flight on it, so a hash that moved is a real outside change. Fails closed.
   async before(e: CallInput): Promise<Verdict> {
     const isWrite = WRITE_TOOLS.has(e.tool)
     if (!isWrite && e.tool !== 'Read') return {}
     const t = this.target(e)
     if (!t) return {}
     if (!isWrite) return { pending: { ...t, isNew: false, before: 0 } }
+    const now = this.io.now()
+    const got = this.claims.acquire(t.worktree, t.path, who(t.entry), now)
+    if (!got.ok) return this.deny('claim', t.entry, t.path, denyText(got.claim, now))
+    const undo = () => {
+      if (got.isNew) this.claims.release(t.worktree, t.path, who(t.entry))
+    }
     try {
-      const text = await this.io.read(t.path)
-      const { entry: ver, isOutside } = this.versions.observe(t.key, text)
-      if (isOutside) this.bus.emit({ type: 'outside-change', worktree: t.worktree, path: t.path, version: ver.version })
-      const now = this.io.now()
-      const got = this.claims.acquire(t.worktree, t.path, who(t.entry), now)
-      if (!got.ok) return this.deny('claim', t.entry, t.path, denyText(got.claim, now))
-      const stale = this.versions.checkStale(t.entry.id, t.key)
-      if (stale) {
-        if (got.isNew) this.claims.release(t.worktree, t.path, who(t.entry))
-        return this.deny(
-          'stale',
-          t.entry,
-          t.path,
-          `loom: ${t.path} changed since you read it: you saw v${stale.seen}, it is now v${stale.current} (last change by ${stale.lastWriter}). Changes v${stale.seen} to v${stale.current}:\n${stale.diff}\nRead the file again before editing it.`,
-        )
+      let text: string | null = null
+      let unversioned = false
+      try {
+        text = await this.io.read(t.path)
+      } catch (err) {
+        if (!(err instanceof Unversioned)) throw err
+        unversioned = true
+        this.bus.emit({ type: 'unversioned', agentId: t.entry.id, worktree: t.worktree, path: t.path, reason: err.reason })
+      }
+      let before = 0
+      if (!unversioned) {
+        const { entry: ver, isOutside } = this.versions.observe(t.key, text)
+        if (isOutside) this.bus.emit({ type: 'outside-change', worktree: t.worktree, path: t.path, version: ver.version })
+        const stale = this.versions.checkStale(t.entry.id, t.key)
+        if (stale) {
+          undo()
+          return this.deny(
+            'stale',
+            t.entry,
+            t.path,
+            `loom: ${t.path} changed since you read it: you saw v${stale.seen}, it is now v${stale.current} (last change by ${stale.lastWriter}). Changes v${stale.seen} to v${stale.current}:\n${stale.diff}\nRead the file again before editing it.`,
+          )
+        }
+        before = ver.version
       }
       if (got.isNew) this.bus.emit({ type: 'claim', worktree: t.worktree, path: t.path, agentId: t.entry.id, instance: t.entry.instance })
-      return { pending: { ...t, isNew: got.isNew, before: ver.version } }
+      return { pending: { ...t, isNew: got.isNew, before, unversioned } }
     } catch (err) {
+      undo()
       this.bus.emit({ type: 'error', where: 'gate.before', message: msg(err) })
       return this.deny('check', t.entry, t.path, `loom could not verify the claim on ${t.path} (${msg(err)}); the edit is refused.`)
     }
@@ -81,10 +129,21 @@ export class Gate {
     const failed = r.deny !== undefined || r.isError === true
     try {
       if (!isWrite) {
-        if (!failed) {
-          const v = this.versions.recordRead(p.entry.id, p.key, await this.io.read(p.path))
-          this.bus.emit({ type: 'read', agentId: p.entry.id, worktree: p.worktree, path: p.path, version: v })
+        if (failed) return
+        const holder = this.claims.holder(p.worktree, p.path)
+        let v: number
+        // Another agent's write may be in flight: its text is not an outside change, so record the version without reading.
+        if (holder && holder.holderId !== p.entry.id && this.versions.has(p.key)) v = this.versions.markSeen(p.entry.id, p.key)
+        else {
+          try {
+            v = this.versions.recordRead(p.entry.id, p.key, await this.io.read(p.path))
+          } catch (err) {
+            if (!(err instanceof Unversioned)) throw err
+            this.bus.emit({ type: 'unversioned', agentId: p.entry.id, worktree: p.worktree, path: p.path, reason: err.reason })
+            return
+          }
         }
+        this.bus.emit({ type: 'read', agentId: p.entry.id, worktree: p.worktree, path: p.path, version: v })
         return
       }
       if (failed) {
@@ -92,12 +151,25 @@ export class Gate {
         this.bus.emit({ type: 'write', agentId: p.entry.id, instance: p.entry.instance, worktree: p.worktree, path: p.path, version: this.versions.version(p.key), ok: false })
         return
       }
-      const text = await this.io.read(p.path)
-      const v = this.versions.recordWrite(p.entry.id, p.entry.instance, p.key, text)
-      this.claims.touch(p.worktree, p.path, who(p.entry), this.io.now())
       const peers = this.registry.peers(p.entry).map(x => x.id)
-      this.notices.queueChange(peers, p.key, p.path, p.before, p.entry.instance)
+      this.claims.touch(p.worktree, p.path, who(p.entry), this.io.now())
       if (p.isNew) this.notices.queueText(peers, `loom notice: ${p.entry.instance} claimed ${p.path}`)
+      if (p.unversioned) {
+        this.notices.queueText(peers, `loom notice: ${p.entry.instance} changed ${p.path} (too large to version; re-read it)`)
+        this.bus.emit({ type: 'write', agentId: p.entry.id, instance: p.entry.instance, worktree: p.worktree, path: p.path, version: 0, ok: true })
+        return
+      }
+      let text: string | null
+      try {
+        text = await this.io.read(p.path)
+      } catch (err) {
+        if (!(err instanceof Unversioned)) throw err
+        this.bus.emit({ type: 'unversioned', agentId: p.entry.id, worktree: p.worktree, path: p.path, reason: err.reason })
+        this.notices.queueText(peers, `loom notice: ${p.entry.instance} changed ${p.path} (too large to version; re-read it)`)
+        return
+      }
+      const v = this.versions.recordWrite(p.entry.id, p.entry.instance, p.key, text)
+      this.notices.queueChange(peers, p.key, p.path, p.before, p.entry.instance)
       this.bus.emit({ type: 'write', agentId: p.entry.id, instance: p.entry.instance, worktree: p.worktree, path: p.path, version: v, ok: true })
     } catch (err) {
       this.bus.emit({ type: 'error', where: 'gate.after', message: msg(err) })
@@ -111,7 +183,7 @@ export class Gate {
 
   release(agentId: string | undefined, rawPath: string): { ok: true; text: string } | { ok: false; reason: string } {
     const entry = this.registry.get(agentId)
-    const path = resolvePath(entry.worktree, rawPath)
+    const path = resolvePath(entry.cwd, rawPath)
     const r = this.claims.release(entry.worktree, path, who(entry))
     if (!r.ok) {
       this.bus.emit({ type: 'deny', kind: 'release', agentId: entry.id, instance: entry.instance, path, reason: r.reason })
@@ -127,9 +199,9 @@ export class Gate {
   }
 
   // Holder ended: every claim it still holds goes, and its worktree is told.
-  agentEnded(agentId: string): number {
+  agentEnded(agentId: string, status?: string): number {
     const held = this.claims.releaseAll(agentId)
-    this.registry.markEnded(agentId)
+    this.registry.markEnded(agentId, status)
     const entry = this.registry.get(agentId)
     for (const c of held) this.afterRelease(entry, c.path, 'released (agent ended)')
     return held.length
@@ -148,7 +220,7 @@ export class Gate {
   async message(senderId: string | undefined, kind: 'announce' | 'direct', t: Target, text: string, send: SendFn) {
     const sender = this.registry.get(senderId)
     const r = await sendMessage({ reg: this.registry, box: this.mailbox, send, now: () => this.io.now() }, sender, kind, t, text)
-    this.bus.emit({ type: 'message', kind, fromId: sender.id, from: sender.instance, delivered: r.delivered, failed: r.failed })
+    this.bus.emit({ type: 'message', kind, fromId: sender.id, from: sender.instance, delivered: r.delivered, toIds: r.toIds, failed: r.failed })
     return r
   }
 }

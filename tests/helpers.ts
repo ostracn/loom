@@ -7,7 +7,7 @@ export const X = '/wt/x'
 export const Y = '/wt/y'
 export const f = (wt: string, p: string) => `${wt}/${p}`
 
-export function sim(agents: AgentLite[] = [], opts: { slow?: boolean } = {}): Sim {
+export function sim(agents: AgentLite[] = [], opts: { slow?: boolean; git?: string[] } = {}): Sim {
   const fs = new Map<string, string>()
   const clock = { t: 1_000_000 }
   const g = new Gate({
@@ -16,6 +16,7 @@ export function sim(agents: AgentLite[] = [], opts: { slow?: boolean } = {}): Si
       return fs.get(p) ?? null
     },
     now: () => clock.t,
+    exists: async p => (opts.git ?? [X, Y]).some(r => p === r + '/.git'),
   })
   g.registry.setMain(X, clock.t)
   g.registry.update(agents, clock.t)
