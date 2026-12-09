@@ -14,10 +14,11 @@ For development, load the folder directly:
 claude --plugin-dir /path/to/loom
 ```
 
-From a marketplace (this repo carries `.claude-plugin/marketplace.json`; replace `<owner>/<repo>` with the GitHub repository that holds it):
+From a marketplace (this repo carries `.claude-plugin/marketplace.json`):
 
 ```
-/plugin install loom --marketplace <owner>/<repo>
+/plugin marketplace add ostracn/loom
+/plugin install loom@loom
 ```
 
 ## Use

@@ -2,5 +2,8 @@
   "name": "loom",
   "version": "0.1.0",
   "description": "Coordination for parallel subagents: edit claims, file versions, messaging",
+  "author": {
+    "name": "Veertej Sehdave"
+  },
   "types": "./types/index.d.ts"
 }

@@ -2,13 +2,16 @@
   "name": "loom",
   "description": "Loom: coordination for parallel Claude Code subagents",
   "owner": {
-    "name": "OWNER"
+    "name": "ostracn"
   },
   "plugins": [
     {
       "name": "loom",
       "source": "./",
-      "description": "Coordination for parallel subagents: edit claims, file versions, messaging"
+      "description": "Coordination for parallel subagents: edit claims, file versions, messaging",
+      "author": {
+        "name": "Veertej Sehdave"
+      }
     }
   ]
 }
