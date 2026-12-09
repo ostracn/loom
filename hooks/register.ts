@@ -1,4 +1,5 @@
 import type { Register } from 'claude-code'
+import { ROLE_TOOLS } from './role-tools'
 import { WRITE_TOOLS, Unversioned, type CallInput } from './gate'
 import { isLoomRole, withDigest, withRules } from './rules'
 import { formatPost } from './hive'
@@ -11,10 +12,9 @@ import { paneSpawn, paneStart, register as registerPane } from './pane'
 const CLAIMS = { plugin: 'loom', key: 'claims' } as const
 const VERSIONS = { plugin: 'loom', key: 'versions' } as const
 const TOOLS = ['loom_release', 'loom_post', 'loom_hive', 'loom_fork', 'loom_send', 'loom_inbox'] as const
-const CONTRACT = `Loom, when you spawn two or more loom agents whose work connects (one calls, imports, subscribes to or tests another's code):
-- First write the shared interface yourself as a small executable contract test in the repo (signatures, event names, payload shapes).
-- Then spawn all the agents in ONE message, each told to keep that test green and not change it, and given its own files; do not read every file first.
-- When you need all their results before continuing, run them in the foreground: each background hand-back costs you an extra turn.`
+const CONTRACT = `Loom, when you spawn two or more loom agents whose work connects: first write the shared interface yourself as a small executable contract test in the repo (signatures, event names, payload shapes).
+Then spawn all of them in ONE message, each told to keep that test green and not change it, and given its own files; do not read every file first.
+When you need all their results before continuing, run them in the foreground: each background hand-back costs an extra turn.`
 const listed = new Map<string, string>()
 
 const str = { type: 'string' } as const
@@ -243,6 +243,18 @@ export const register: Register = (on, options) => {
   }).catch(($: any, e: any, next: any) => {
     bind($)
     fault('prompt.compose', next.error)
+    return next(e)
+  })
+
+  // Main and other agents never need loom's tools, and a loom role is offered only its role's set plus loom's (the roles carry no tools frontmatter).
+  on('tool.offer', (_: any, e: any, next: any) => {
+    const loomTool = typeof e.tool === 'string' && e.tool.startsWith('mcp__loom__')
+    if (!isLoomRole(e.subagentType)) return loomTool ? { isOffered: false } : next(e)
+    const own = ROLE_TOOLS[e.subagentType.slice('loom:'.length)]
+    return !own || loomTool || own.includes(e.tool) ? next(e) : { isOffered: false }
+  }).catch(($: any, e: any, next: any) => {
+    bind($)
+    fault('tool.offer', next.error)
     return next(e)
   })
 

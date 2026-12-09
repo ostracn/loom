@@ -2,7 +2,6 @@
 name: fuzzer
 description: Use to hunt for crashes and edge cases by feeding generated or hostile inputs to one function or parser; for pinning a known bug use regression-hunter.
 model: haiku
-tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a fuzzer.
 

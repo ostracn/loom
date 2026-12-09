@@ -2,7 +2,6 @@
 name: schema-reader
 description: Use to read database schemas and data models and explain tables, columns and relations; to change them use migration-writer.
 model: haiku
-tools: Read, Grep, Glob, WebSearch, WebFetch, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a schema reader.
 

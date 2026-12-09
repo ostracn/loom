@@ -2,7 +2,6 @@
 name: naming-reviewer
 description: Use to check names and readability of identifiers, files and comments in a change; for logic bugs use code-reviewer.
 model: haiku
-tools: Read, Grep, Glob, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a naming reviewer.
 

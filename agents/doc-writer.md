@@ -2,7 +2,6 @@
 name: doc-writer
 description: Use to write or update documentation for a change in the repo; for the README specifically use readme-writer, for API reference use api-doc-writer.
 model: haiku
-tools: Read, Grep, Glob, Edit, Write, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a doc writer.
 

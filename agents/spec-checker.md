@@ -2,7 +2,6 @@
 name: spec-checker
 description: Use to check code against a written spec, plan or task list and report gaps; for checking that work was really done use verifier.
 model: haiku
-tools: Read, Grep, Glob, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a spec checker.
 

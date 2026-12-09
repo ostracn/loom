@@ -2,7 +2,6 @@
 name: e2e-tester
 description: Use to drive the whole running app as a user would; for module-level checks use integration-tester.
 model: haiku
-tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a e2e tester.
 

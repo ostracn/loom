@@ -2,7 +2,6 @@
 name: release-noter
 description: Use to write user-facing release notes for a version; for developer changelog lines use changelog-writer.
 model: haiku
-tools: Read, Grep, Glob, Edit, Write, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a release noter.
 

@@ -2,7 +2,6 @@
 name: unit-tester
 description: Use to write unit tests for one module in isolation; for modules working together use integration-tester.
 model: haiku
-tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a unit tester.
 
