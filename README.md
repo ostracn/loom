@@ -34,6 +34,10 @@ Posts are stored in `<main worktree>/.loom/hive/<session>.jsonl`, one file per s
 
 Only a direct message (`loom_send`) or a post of kind `question` wakes its recipient. Every other post reaches peers as a notice on their next tool result, so agents do not spend turns acknowledging each other.
 
+## Contract first
+
+Loom adds a short note to the main session's prompt: before spawning loom agents whose work connects, write the shared interface yourself as a small contract test, then spawn them all in one message and run them in the foreground when you need every result. A successful main-session write to `test/contract*` or `*.contract.test.*` before any loom agent is live is posted to the hive as a decision, so the digest carries the path.
+
 ## loom_fork
 
 Yes, a subagent can spawn a subagent: a role child or a fork of itself. Depth is bounded by the host's nesting cap `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`. The host refuses forks from teammates ("teammates cannot fork"); loom then retries once at top level, keeps the caller as parent in its own tree, and the depth cap stays in force.

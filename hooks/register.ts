@@ -11,6 +11,10 @@ import { paneSpawn, paneStart, register as registerPane } from './pane'
 const CLAIMS = { plugin: 'loom', key: 'claims' } as const
 const VERSIONS = { plugin: 'loom', key: 'versions' } as const
 const TOOLS = ['loom_release', 'loom_post', 'loom_hive', 'loom_fork', 'loom_send', 'loom_inbox'] as const
+const CONTRACT = `Loom, when you spawn two or more loom agents whose work connects (one calls, imports, subscribes to or tests another's code):
+- First write the shared interface yourself as a small executable contract test in the repo (signatures, event names, payload shapes).
+- Then spawn all the agents in ONE message, each told to keep that test green and not change it, and given its own files; do not read every file first.
+- When you need all their results before continuing, run them in the foreground: each background hand-back costs you an extra turn.`
 const listed = new Map<string, string>()
 
 const str = { type: 'string' } as const
@@ -231,6 +235,17 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // The event names no agent; a teammate or analysis render is not main's own prompt, so those get nothing.
+  on('prompt.compose', async ($: any, e: any, next: any) => {
+    const r = await next(e)
+    if (e.traits?.some((t: string) => t === 'teammate' || t === 'analysis' || t === 'bare')) return r
+    return { ...r, sections: [...r.sections, { id: 'loom:contract-first', scope: 'session', text: CONTRACT }] }
+  }).catch(($: any, e: any, next: any) => {
+    bind($)
+    fault('prompt.compose', next.error)
+    return next(e)
+  })
+
   on('tool.call', async ($: any, e: any, next: any) => {
     bind($)
     const call = e as CallInput
@@ -244,6 +259,7 @@ export const register: Register = (on, options) => {
     const r = await next(e)
     counted(call, t1, r)
     await gate.after(call, v.pending, r)
+    await gate.contract(call, r)
     if (v.pending) mirror($)
     const ctx = gate.deliver(call.agentId)
     return ctx.length && r.deny === undefined ? { ...r, context: [...(r.context ?? []), ...ctx] } : r
