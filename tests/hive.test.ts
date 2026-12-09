@@ -45,11 +45,11 @@ test('a post reaches every other live agent in any worktree, with its id and how
   const m = sender()
   const r = await s.g.post('a1', { kind: 'plan', text: 'add sub()', files: ['src/math.js'] }, m.send)
   expect(m.sent.map(x => x.to).sort()).toEqual(['a2', 'a3', 'a4'])
-  expect(m.sent[0]!.text).toContain('[loom hive #1 plan from builder#1] add sub()')
+  expect(m.sent[0]!.text).toContain('[loom hive #anon-1 plan from builder#1] add sub()')
   expect(m.sent[0]!.text).toContain('src/math.js')
-  expect(m.sent[0]!.text).toContain('reply: loom_post kind=reply re=1')
-  expect(r.ok && r.text).toContain('Posted #1')
-  expect(s.g.hive.posts[0]).toMatchObject({ id: 1, from: 'builder#1', role: 'builder', kind: 'plan', files: ['src/math.js'] })
+  expect(m.sent[0]!.text).toContain('reply: loom_post kind=reply re=anon-1')
+  expect(r.ok && r.text).toContain('Posted #anon-1')
+  expect(s.g.hive.posts[0]).toMatchObject({ id: 'anon-1', from: 'builder#1', role: 'builder', kind: 'plan', files: ['src/math.js'] })
 })
 
 test('a reply is marked for the author of the post it answers and threads under it', async () => {
@@ -57,11 +57,11 @@ test('a reply is marked for the author of the post it answers and threads under 
   const m = sender()
   await s.g.post('a1', { kind: 'plan', text: 'add sub()' }, m.send)
   m.sent.length = 0
-  await s.g.post('a2', { kind: 'reply', text: 'agree', re: 1 }, m.send)
-  expect(m.sent.find(x => x.to === 'a1')!.text).toContain('reply to your post #1 from tester#1')
-  expect(m.sent.find(x => x.to === 'a3')!.text).toContain('reply to #1 from tester#1')
-  expect(s.g.hive.posts[1]).toMatchObject({ kind: 'reply', re: 1 })
-  expect(s.g.hive.query({ query: 'agree' })[0]!.re).toBe(1)
+  await s.g.post('a2', { kind: 'reply', text: 'agree', re: 'anon-1' }, m.send)
+  expect(m.sent.find(x => x.to === 'a1')!.text).toContain('reply to your post #anon-1 from tester#1')
+  expect(m.sent.find(x => x.to === 'a3')!.text).toContain('reply to #anon-1 from tester#1')
+  expect(s.g.hive.posts[1]).toMatchObject({ kind: 'reply', re: 'anon-1' })
+  expect(s.g.hive.query({ query: 'agree' })[0]!.re).toBe('anon-1')
 })
 
 test('main gets decisions, questions and replies to its own posts as notices; the Mailbox shows every post', async () => {
@@ -78,8 +78,8 @@ test('main gets decisions, questions and replies to its own posts as notices; th
   expect(n[1]).toContain('question from tester#1')
   const mine = await s.g.post(undefined, { kind: 'plan', text: 'ship it' }, m.send)
   expect(mine.ok).toBe(true)
-  await s.g.post('a3', { kind: 'reply', text: 'ok', re: 5 }, m.send)
-  expect(s.g.deliver(undefined)[0]).toContain('reply to your post #5')
+  await s.g.post('a3', { kind: 'reply', text: 'ok', re: 'anon-5' }, m.send)
+  expect(s.g.deliver(undefined)[0]).toContain('reply to your post #anon-5')
   expect(s.g.mailbox.messages.length).toBe(6)
   expect(s.g.mailbox.messages.every(x => x.kind === 'post' && x.to.includes(MAIN) === (x.fromId !== MAIN))).toBe(true)
 })
@@ -91,8 +91,8 @@ test('a bad post is refused and stores nothing', async () => {
     { kind: 'shout', text: 'x' },
     { kind: 'plan', text: '   ' },
     { kind: 'reply', text: 'x' },
-    { kind: 'reply', text: 'x', re: 99 },
-    { kind: 'finding', text: 'x', re: 99 },
+    { kind: 'reply', text: 'x', re: 'anon-99' },
+    { kind: 'finding', text: 'x', re: 'anon-99' },
   ]
   for (const b of bad) expect((await s.g.post('a1', b, m.send)).ok).toBe(false)
   expect(s.g.hive.posts).toEqual([])
@@ -105,32 +105,32 @@ test('the hive is saved in the main worktree, shared by every worktree, and relo
   const writes = new Map<string, string>()
   s.g.hiveWrite = async (p, t) => void writes.set(p, t)
   s.g.registry.setMain(Y, s.clock.t)
-  await s.g.openHive()
-  expect(s.g.hivePath).toBe(X + '/.loom/hive.jsonl')
+  await s.g.openHive('SESS-1')
+  expect(s.g.hivePath).toBe(X + '/.loom/hive/SESS-1.jsonl')
   await s.g.post('a1', { kind: 'decision', text: 'use esm', files: ['src/a.js'] }, sender().send)
   await s.g.post('a2', { kind: 'finding', text: 'leak' }, sender().send)
-  expect([...writes.keys()]).toEqual([X + '/.loom/hive.jsonl'])
-  const saved = writes.get(X + '/.loom/hive.jsonl')!
+  expect([...writes.keys()]).toEqual([X + '/.loom/hive/SESS-1.jsonl'])
+  const saved = writes.get(X + '/.loom/hive/SESS-1.jsonl')!
   expect(saved.trim().split('\n').length).toBe(2)
   const second = sim([], { plan: true })
-  second.fs.set(X + '/.loom/hive.jsonl', saved)
-  await second.g.openHive()
+  second.fs.set(X + '/.loom/hive/SESS-1.jsonl', saved)
+  await second.g.openHive('SESS-1')
   expect(second.g.hive.posts.map(p => p.text)).toEqual(['use esm', 'leak'])
   const next = await second.g.post(undefined, { kind: 'idea', text: 'new' }, sender().send)
-  expect(next.ok && next.post.id).toBe(3)
+  expect(next.ok && next.post.id).toBe('sess-3')
   expect(second.g.hive.digest()).toContain('use esm')
 })
 
 test('a hive file with junk lines loads what is valid; a failing write is a fault, not a crash', async () => {
   const s = sim([agent('a1', 'builder')])
-  s.fs.set(X + '/.loom/hive.jsonl', ['{"id":4,"at":1,"from":"x#1","role":"x","kind":"plan","text":"ok"}', 'garbage', '{"id":"x"}', '{"id":9,"kind":"nope","text":"t","from":"y"}', ''].join('\n'))
+  s.fs.set(X + '/.loom/hive/zzzz.jsonl', ['{"id":4,"at":1,"from":"x#1","role":"x","kind":"plan","text":"ok"}', 'garbage', '{"id":"x"}', '{"id":9,"kind":"nope","text":"t","from":"y"}', ''].join('\n'))
   s.g.hiveWrite = async () => {
     throw new Error('disk full')
   }
-  await s.g.openHive()
-  expect(s.g.hive.posts.map(p => p.id)).toEqual([4])
+  await s.g.openHive('bbbb-1')
+  expect(s.g.hive.posts.map(p => p.id)).toEqual(['4'])
   const r = await s.g.post('a1', { kind: 'idea', text: 'next' }, sender().send)
-  expect(r.ok && r.post.id).toBe(5)
+  expect(r.ok && r.post.id).toBe('bbbb-1')
   expect(s.events.some(e => e.type === 'error' && e.where === 'hive.write' && /disk full/.test(e.message))).toBe(true)
 })
 
@@ -148,16 +148,16 @@ test('the hive keeps the newest 500 entries and ids keep rising', () => {
   const h = new Hive()
   for (let i = 0; i < HIVE_CAP + 5; i++) h.add({ at: i, from: 'a#1', role: 'a', kind: 'idea', text: 'n' + i })
   expect(h.posts.length).toBe(HIVE_CAP)
-  expect(h.posts[0]!.id).toBe(6)
-  expect(h.posts.at(-1)!.id).toBe(HIVE_CAP + 5)
+  expect(h.posts[0]!.id).toBe('anon-6')
+  expect(h.posts.at(-1)!.id).toBe('anon-' + (HIVE_CAP + 5))
   const again = new Hive()
   again.load(h.serialize())
   expect(again.posts.length).toBe(HIVE_CAP)
-  expect(again.add({ at: 0, from: 'a#1', role: 'a', kind: 'idea', text: 'z' }).id).toBe(HIVE_CAP + 6)
+  expect(again.add({ at: 0, from: 'a#1', role: 'a', kind: 'idea', text: 'z' }).id).toBe('anon-' + (HIVE_CAP + 6))
   const big = new Hive()
   big.load(Array.from({ length: 600 }, (_, i) => JSON.stringify({ id: i + 1, at: 0, from: 'a', role: 'a', kind: 'idea', text: 't' })).join('\n'))
   expect(big.posts.length).toBe(HIVE_CAP)
-  expect(big.posts[0]!.id).toBe(101)
+  expect(big.posts[0]!.id).toBe('101')
 })
 
 test('read by file: relative and absolute paths match, text and limit filter too', () => {
@@ -171,7 +171,7 @@ test('read by file: relative and absolute paths match, text and limit filter too
   expect(h.query({ file: './src/io.js' }).map(p => p.text)).toEqual(['other'])
   expect(h.query({ file: 'src/none.js' })).toEqual([])
   expect(h.query({ query: 'OTHER' }).length).toBe(1)
-  expect(h.query({ limit: 2 }).map(p => p.id)).toEqual([3, 4])
+  expect(h.query({ limit: 2 }).map(p => p.id)).toEqual(['anon-3', 'anon-4'])
   expect(h.query({ file: 'src/math.js', query: 'abs' }).length).toBe(1)
 })
 
@@ -205,4 +205,62 @@ test('the spawn prompt carries the rules and the digest once; a fork of a loom a
 
 test('gate.hive is per gate: a second gate starts empty', () => {
   expect(new Gate({ read: async () => null, now: () => 0, exists: async () => false }).hive.posts).toEqual([])
+})
+
+const openAs = async (fs: Map<string, string>, sid: string, agents = [agent('a1', 'builder')]) => {
+  const s = sim(agents, { fs })
+  s.g.hiveWrite = async (p, t) => void fs.set(p, t)
+  await s.g.openHive(sid)
+  return s
+}
+
+test('two sessions posting concurrently both survive, with unique ids, and a third reader sees both', async () => {
+  const fs = new Map<string, string>()
+  const a = await openAs(fs, 'k7f2-aaaa')
+  const b = await openAs(fs, 'm3x9-bbbb', [agent('b1', 'tester')])
+  const [ra, rb] = await Promise.all([a.g.post('a1', { kind: 'plan', text: 'from A' }, sender().send), b.g.post('b1', { kind: 'plan', text: 'from B' }, sender().send)])
+  await Promise.all([a.g.post('a1', { kind: 'idea', text: 'A2' }, sender().send), b.g.post('b1', { kind: 'idea', text: 'B2' }, sender().send)])
+  expect(ra.ok && ra.post.id).toBe('k7f2-1')
+  expect(rb.ok && rb.post.id).toBe('m3x9-1')
+  expect([...fs.keys()].sort()).toEqual([X + '/.loom/hive/k7f2-aaaa.jsonl', X + '/.loom/hive/m3x9-bbbb.jsonl'])
+  expect(fs.get(X + '/.loom/hive/k7f2-aaaa.jsonl')).not.toContain('B2')
+  const c = await openAs(fs, 'qqqq-cccc')
+  expect(c.g.hive.posts.map(p => p.text).sort()).toEqual(['A2', 'B2', 'from A', 'from B'])
+  expect(new Set(c.g.hive.posts.map(p => p.id)).size).toBe(4)
+  expect(c.g.hive.digest()).toContain('from B')
+})
+
+test('a post made after a reader opened shows up after refreshHive; a cross-session reply by id works', async () => {
+  const fs = new Map<string, string>()
+  const a = await openAs(fs, 'k7f2-aaaa')
+  const b = await openAs(fs, 'm3x9-bbbb', [agent('b1', 'tester')])
+  await a.g.post('a1', { kind: 'question', text: 'which db?' }, sender().send)
+  expect(b.g.hive.posts.length).toBe(0)
+  const r = await b.g.post('b1', { kind: 'reply', text: 'sqlite', re: '#k7f2-1' }, sender().send)
+  expect(r.ok && r.post).toMatchObject({ id: 'm3x9-1', re: 'k7f2-1' })
+  expect(b.g.hive.posts.map(p => p.id)).toEqual(expect.arrayContaining(['k7f2-1', 'm3x9-1']))
+  expect((await b.g.post('b1', { kind: 'reply', text: 'x', re: 'k7f2-99' }, sender().send)).ok).toBe(false)
+  expect(b.events.find(e => e.type === 'post')).toMatchObject({ postId: 'm3x9-1', role: 'tester' })
+})
+
+test('the old single hive.jsonl is read as one more source and never rewritten', async () => {
+  const fs = new Map<string, string>()
+  const old = '{"id":7,"at":1,"from":"x#1","role":"x","kind":"decision","text":"legacy rule"}\n'
+  fs.set(X + '/.loom/hive.jsonl', old)
+  const a = await openAs(fs, 'k7f2-aaaa')
+  expect(a.g.hive.posts.map(p => p.text)).toEqual(['legacy rule'])
+  expect((await a.g.post('a1', { kind: 'reply', text: 'ok', re: 7 }, sender().send)).ok).toBe(true)
+  expect(fs.get(X + '/.loom/hive.jsonl')).toBe(old)
+})
+
+test('the 500 cap applies to the union and to each own file', () => {
+  const mk = (p: string, n: number, at0: number) => Array.from({ length: n }, (_, i) => JSON.stringify({ id: p + '-' + (i + 1), at: at0 + i, from: 'a', role: 'a', kind: 'idea', text: 't' })).join('\n')
+  const h = new Hive()
+  h.setSession('own1')
+  h.load(mk('own1', 400, 1000), [mk('peer', 400, 0)])
+  expect(h.posts.length).toBe(HIVE_CAP)
+  expect(h.add({ at: 5000, from: 'a', role: 'a', kind: 'idea', text: 'n' }).id).toBe('own1-401')
+  for (let i = 0; i < 200; i++) h.add({ at: 6000 + i, from: 'a', role: 'a', kind: 'idea', text: 'n' })
+  expect(h.serialize().trim().split('\n').length).toBe(HIVE_CAP)
+  expect(h.posts.length).toBe(HIVE_CAP)
 })

@@ -212,9 +212,9 @@ test('swarm: header counts, child indented under its parent, stable colours, act
   await spawn($, 'loom:tester')
   const call = $.tool.call as any
   await call({ tool: 'mcp__loom__loom_post', kind: 'plan', text: 'add sub() to math', agentId: 'a1' })
-  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 1, text: 'fine by me', agentId: 'a2' })
+  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 's1-1', text: 'fine by me', agentId: 'a2' })
   await call({ tool: 'mcp__loom__loom_post', kind: 'idea', text: 'x'.repeat(300), agentId: 'a2' })
-  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 99, text: 'orphan', agentId: 'a2' }).catch(() => {})
+  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 's1-99', text: 'orphan', agentId: 'a2' }).catch(() => {})
   await call({ tool: 'Edit', file_path: '/wt/p/src/math.js', old_string: 'a', new_string: 'b', agentId: 'a1' })
   const ui = await $.ui.mount(PANE as any)
   const all = await ui.findAll({ type: 'Text' })
@@ -228,11 +228,11 @@ test('swarm: header counts, child indented under its parent, stable colours, act
   expect(colour('feature-builder#1')).toBeDefined()
   const kinds = all.filter((t: any) => t.text === 'PLAN' || t.text === 'REPLY')
   expect(kinds.map((t: any) => t.props.color)).toEqual([KIND_COLORS.plan, KIND_COLORS.reply])
-  expect(text).toMatch(/↳ #2 /)
+  expect(text).toMatch(/↳ #s1-2 /)
   expect(text).not.toContain('x'.repeat(200))
   await ui.press({ key: 'hive' })
   const hive = await texts(ui)
-  expect(hive).toMatch(/#3 [\s\S]*IDEA[\s\S]*#1 [\s\S]*PLAN[\s\S]*↳ #2 /)
+  expect(hive).toMatch(/#s1-3 [\s\S]*IDEA[\s\S]*#s1-1 [\s\S]*PLAN[\s\S]*↳ #s1-2 /)
   await ui.unmount()
 })
 
@@ -243,9 +243,9 @@ test('reply whose parent is out of view says re #id', async ($, on) => {
   const call = $.tool.call as any
   await call({ tool: 'mcp__loom__loom_post', kind: 'plan', text: 'old', agentId: 'a1' })
   for (let i = 0; i < 12; i++) await call({ tool: 'mcp__loom__loom_post', kind: 'idea', text: 'filler ' + i, agentId: 'a1' })
-  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 1, text: 'late', agentId: 'a1' })
+  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 's1-1', text: 'late', agentId: 'a1' })
   const ui = await $.ui.mount(PANE as any)
-  expect(await texts(ui)).toContain('re #1 ')
+  expect(await texts(ui)).toContain('re #s1-1 ')
   await ui.unmount()
 })
 

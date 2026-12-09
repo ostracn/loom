@@ -116,7 +116,7 @@ function track(e: any): void {
   actVer++
 }
 
-type Conv = { at: number; id?: number; who: string; kind: string; text: string; re?: number; files?: string[] }
+type Conv = { at: number; id?: string; who: string; kind: string; text: string; re?: string; files?: string[] }
 const fromPosts = (): Conv[] => gate.hive.posts.map((p: Post) => ({ at: p.at, id: p.id, who: p.from, kind: p.kind, text: p.text, re: p.re, files: p.files }))
 const directs = (): Conv[] =>
   gate.mailbox.messages.filter(m => m.kind === 'direct').map(m => ({ at: m.at, who: m.from, kind: 'dm', text: (m.to.length ? '-> ' + m.to.map(id => nameOf(id, id)).join(', ') + ': ' : '') + m.text }))
@@ -127,7 +127,7 @@ function conversation(ui: { Box: any; Text: any }) {
   const items = [...fromPosts(), ...directs()].sort((a, b) => a.at - b.at).slice(-CHAT)
   if (!items.length) return <Text dimColor>No conversation yet.</Text>
   const inView = new Set(items.filter(i => i.id !== undefined).map(i => i.id))
-  const kids = new Map<number, Conv[]>()
+  const kids = new Map<string, Conv[]>()
   const roots: Conv[] = []
   for (const i of items) {
     if (i.kind === 'reply' && i.re !== undefined && inView.has(i.re)) kids.set(i.re, [...(kids.get(i.re) ?? []), i])
@@ -201,13 +201,14 @@ export function hiveView(ui: { Box: any; Text: any }) {
   const posts = gate.hive.posts
   if (!posts.length) return <Text dimColor>The hive is empty.</Text>
   const ids = new Set(posts.map(p => p.id))
-  const kids = new Map<number, Post[]>()
+  const kids = new Map<string, Post[]>()
+  const pos = new Map(posts.map((p, i) => [p.id, i]))
   const roots: Post[] = []
   for (const p of posts) {
     if (p.re !== undefined && ids.has(p.re)) kids.set(p.re, [...(kids.get(p.re) ?? []), p])
     else roots.push(p)
   }
-  const last = (p: Post): number => Math.max(p.id, ...(kids.get(p.id) ?? []).map(last))
+  const last = (p: Post): number => Math.max(pos.get(p.id) ?? 0, ...(kids.get(p.id) ?? []).map(last))
   const draw = (p: Post, depth: number): any[] => {
     const ind = depth ? '  '.repeat(depth) + '↳ ' : ''
     const head = `${ind}#${p.id} ${hhmm(p.at)} `

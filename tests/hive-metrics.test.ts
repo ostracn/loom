@@ -19,13 +19,13 @@ test('post-to-reply latency: a reply 4s after its plan records 4000, the first r
   const s = sim([agent('a1', 'builder'), agent('a2', 'tester'), agent('a3', 'reviewer')])
   await s.g.post('a1', { kind: 'plan', text: 'p' }, ok)
   s.clock.t += 4000
-  await s.g.post('a2', { kind: 'reply', text: 'agree', re: 1 }, ok)
+  await s.g.post('a2', { kind: 'reply', text: 'agree', re: 'anon-1' }, ok)
   s.clock.t += 9000
-  await s.g.post('a3', { kind: 'reply', text: 'late', re: 1 }, ok)
-  await s.g.post('a1', { kind: 'reply', text: 'self', re: 1 }, ok)
+  await s.g.post('a3', { kind: 'reply', text: 'late', re: 'anon-1' }, ok)
+  await s.g.post('a1', { kind: 'reply', text: 'self', re: 'anon-1' }, ok)
   await s.g.post('a1', { kind: 'idea', text: 'q' }, ok)
   s.clock.t += 1000
-  await s.g.post('a1', { kind: 'reply', text: 'to myself', re: 5 }, ok)
+  await s.g.post('a1', { kind: 'reply', text: 'to myself', re: 'anon-5' }, ok)
   const t = s.g.tel.summary()
   expect(s.g.tel.metrics.postReplyMs).toEqual([4000])
   expect([t.replyP50Ms, t.replyP95Ms]).toEqual([4000, 4000])

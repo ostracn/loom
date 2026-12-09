@@ -7,14 +7,15 @@ export const X = '/wt/x'
 export const Y = '/wt/y'
 export const f = (wt: string, p: string) => `${wt}/${p}`
 
-export function sim(agents: AgentLite[] = [], opts: { slow?: boolean; git?: string[]; plan?: boolean } = {}): Sim {
-  const fs = new Map<string, string>()
+export function sim(agents: AgentLite[] = [], opts: { slow?: boolean; git?: string[]; plan?: boolean; fs?: Map<string, string> } = {}): Sim {
+  const fs = opts.fs ?? new Map<string, string>()
   const clock = { t: 1_000_000 }
   const g = new Gate({
     read: async p => {
       for (let i = opts.slow ? Math.floor(Math.random() * 6) : 0; i >= 0; i--) await Promise.resolve()
       return fs.get(p) ?? null
     },
+    list: async d => [...fs.keys()].filter(k => k.startsWith(d + '/') && !k.slice(d.length + 1).includes('/')).map(k => k.slice(d.length + 1)),
     now: () => clock.t,
     exists: async p => (opts.git ?? [X, Y]).some(r => p === r + '/.git'),
   })

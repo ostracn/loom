@@ -19,10 +19,10 @@ const SPECS = [
   {
     name: 'loom_post',
     description:
-      'Post to the shared hive: kind plan (before your first tool), idea, finding, question, decision, or reply (with re = the post id you answer). It goes to every other live agent in any worktree and is kept for the repository. files lists the paths it concerns.',
+      'Post to the shared hive: kind plan (before your first tool), idea, finding, question, decision, or reply (with re = the id of the post you answer, e.g. k7f2-12). It goes to every other live agent in any worktree and is kept for the repository. Its id is returned. files lists the paths it concerns.',
     inputSchema: {
       type: 'object',
-      properties: { kind: { type: 'string', enum: ['plan', 'idea', 'finding', 'question', 'reply', 'decision'] }, text: str, re: { type: 'number' }, files: { type: 'array', items: str } },
+      properties: { kind: { type: 'string', enum: ['plan', 'idea', 'finding', 'question', 'reply', 'decision'] }, text: str, re: str, files: { type: 'array', items: str } },
       required: ['kind', 'text'],
     },
   },
@@ -71,7 +71,7 @@ const exists = async ($: any, p: string) => {
 }
 
 const bind = ($: any) => {
-  gate.io = { read: p => readText($, p), now: () => Date.now(), exists: p => exists($, p) }
+  gate.io = { read: p => readText($, p), list: async d => { try { return (await $.fs.list(d)).filter((x: any) => x.kind === 'file').map((x: any) => x.name) } catch { return [] } }, now: () => Date.now(), exists: p => exists($, p) }
   gate.tel.write = (p, t) => $.fs.write(p, t)
   gate.hiveWrite = async (p, t) => void (await $.fs.write(p, t))
   gate.tel.target = () => (logDir && sessionId ? { dir: logDir, sessionId } : undefined)
@@ -128,13 +128,14 @@ async function loomTool($: any, e: any, name: string) {
     return { result: ms.length ? ms.map(m => `[${m.kind} from ${m.from}] ${m.text}`).join('\n') : 'No new messages.' }
   }
   if (name === 'loom_hive') {
+    await gate.refreshHive()
     const posts = gate.hive.query({ query: e.query ? String(e.query) : undefined, file: e.file ? String(e.file) : undefined, limit: Number(e.limit) || undefined })
     return { result: posts.length ? posts.map(p => formatPost(p)).join('\n') : 'No matching hive entries.' }
   }
   if (name === 'loom_fork') return fork($, id, e)
   if (name === 'loom_post') {
     const files = Array.isArray(e.files) ? e.files.map(String) : typeof e.files === 'string' && e.files ? [e.files] : undefined
-    const re = e.re === undefined || e.re === null || e.re === '' ? undefined : Number(e.re)
+    const re = e.re === undefined || e.re === null || e.re === '' ? undefined : String(e.re)
     const r = await gate.post(id, { kind: String(e.kind ?? ''), text: String(e.text ?? ''), re, files }, send)
     return r.ok ? { result: r.text } : { deny: r.reason }
   }
@@ -153,6 +154,7 @@ async function fork($: any, id: string | undefined, e: any) {
   let r: any
   try {
     // The spawn hook adds the same blocks, once (both carry a mark); done here too so the child has them wherever the host runs that hook.
+    await gate.refreshHive()
     const digest = gate.hive.digest()
     const prompt = role ? withRules(task, 'loom:' + role, digest) : gate.registry.get(id).isLoom ? withDigest(task, digest) : task
     r = await $.agent.spawn({ prompt, description: ('loom fork: ' + task).slice(0, 60), subagentType: role ? 'loom:' + role : 'fork', ...(id ? { parentAgentId: id } : {}) })
@@ -182,7 +184,7 @@ export const register: Register = (on, options) => {
     bind($)
     try {
       await gate.setMain(e.cwd)
-      await gate.openHive()
+      await gate.openHive(await $.session.id())
       gate.tel.metrics.startedAt = Date.now()
       for (const spec of SPECS) {
         const r = await $.tool.register({ ...spec, isDeferred: false })
@@ -199,6 +201,7 @@ export const register: Register = (on, options) => {
       $.clock.every(5000, () => {
         bind($)
         if (gate.expireIdle()) mirror($)
+        void gate.refreshHive()
         void gate.tel.tick()
       })
     } catch (err) {
@@ -247,6 +250,7 @@ export const register: Register = (on, options) => {
   on('agent.spawn', async ($: any, e: any, next: any) => {
     const isFork = e.fork === true || e.subagentType === 'fork'
     const forkOfLoom = isFork && !e.resume && e.parentAgentId !== undefined && gate.registry.get(e.parentAgentId).isLoom
+    await gate.refreshHive()
     const prompt = e.resume ? e.prompt : isFork ? (forkOfLoom ? withDigest(e.prompt, gate.hive.digest()) : e.prompt) : withRules(e.prompt, e.subagentType, gate.hive.digest())
     const r = await next(prompt === e.prompt ? e : { ...e, prompt })
     try {

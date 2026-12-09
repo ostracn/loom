@@ -95,7 +95,7 @@ export class Telemetry {
       } else if (e.type === 'post') {
         this.agent(e.fromId).posts++
         this.metrics.post(e.kind, e.replyMs)
-        this.rec('post', { postId: e.postId, kind: e.kind, fromId: e.fromId, re: e.re ?? null, files: e.files, replyMs: e.replyMs ?? null })
+        this.rec('post', { postId: e.postId, kind: e.kind, fromId: e.fromId, role: e.role, re: e.re ?? null, files: e.files, replyMs: e.replyMs ?? null })
       } else if (e.type === 'write') {
         if (e.ok) this.agent(e.agentId).files.add(e.worktree + '|' + e.path)
       } else if (e.type === 'unversioned') {

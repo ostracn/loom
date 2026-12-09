@@ -101,7 +101,7 @@ test('plan refusal then allowed, through the real tool.call path; loom_hive read
   expect(txt(await call($, { tool: 'mcp__loom__loom_hive', query: 'zzz-nothing', agentId: 'p1' }))).toContain('No matching hive entries')
   const bad = await call($, { tool: 'mcp__loom__loom_post', kind: 'reply', text: 'x', agentId: 'p1' })
   expect(String(bad.deny)).toContain('needs re')
-  const saved = [...writes.entries()].find(([k]) => /wt.f.\.loom.hive\.jsonl$/.test(k))
+  const saved = [...writes.entries()].find(([k]) => /wt.f.\.loom.hive.[^/]+\.jsonl$/.test(k))
   expect(saved).toBeDefined()
   expect(saved![1]).toContain('add sub()')
 })

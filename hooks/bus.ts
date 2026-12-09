@@ -8,7 +8,7 @@ export type LoomEvent =
   | { type: 'unversioned'; agentId: string; worktree: string; path: string; reason: string }
   | { type: 'tool'; agentId: string; tool: string; ms: number; isError: boolean; denied?: boolean }
   | { type: 'message'; kind: 'post' | 'direct'; fromId: string; from: string; delivered: string[]; toIds: string[]; failed: { to: string; reason: string }[] }
-  | { type: 'post'; postId: number; kind: string; fromId: string; re?: number; files: number; replyMs?: number }
+  | { type: 'post'; postId: string; kind: string; fromId: string; role: string; re?: string; files: number; replyMs?: number }
   | { type: 'error'; where: string; message: string }
 
 type Handler = (e: LoomEvent) => void
