@@ -48,8 +48,8 @@
 
 ## 8. Integration
 
-- [ ] 8.1 Run a sandbox session with three roles on one worktree and one on another, editing overlapping files, and verify claims, stale denials, notices, mailbox, metrics and the error log end to end
-- [ ] 8.2 Document install and use in README.md, and verify the documented install command loads the mod in a fresh sandbox config
+- [x] 8.1 Run a sandbox session with three roles on one worktree and one on another, editing overlapping files, and verify claims, stale denials, notices, mailbox, metrics and the error log end to end
+- [x] 8.2 Document install and use in README.md, and verify the documented install command loads the mod in a fresh sandbox config
 
 ## Workflow follow-up
 
