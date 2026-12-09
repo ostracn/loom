@@ -92,6 +92,30 @@ test('digest at spawn: a loom role prompt holds the hive decision, a general age
   expect(spawns[1].prompt).toBe('do it')
 })
 
+test('spawn hook auto-plans a loom agent once, not a resume or a general agent; the first tool is not refused', async ($, on) => {
+  boot($, on, { spawn: () => ({ agentId: 'n1', model: 'm' }) })
+  on('tool.call', () => ({ result: {} }))
+  await $.session.start({ cwd: '/wt/f', surface: 'terminal', isInteractive: true })
+  await $.agent.spawn({ prompt: 'Fix src/a.ts', description: 'fix a', subagentType: 'loom:builder' } as any)
+  await $.agent.spawn({ prompt: 'Fix src/b.ts', subagentType: 'loom:builder', resume: true } as any)
+  const hive = txt(await call($, { tool: 'mcp__loom__loom_hive', agentId: 'p1' }))
+  expect(hive.match(/fix a: Fix src\/a\.ts/g)?.length).toBe(1)
+  expect(hive).not.toContain('src/b.ts')
+  expect((await call($, { tool: 'Grep', agentId: 'n1' })).deny).toBe(undefined)
+})
+
+test('a fork child auto-plans once and its first tool is not refused', async ($, on) => {
+  const spawns = boot($, on, { spawn: () => ({ model: 'm', agentId: 'k1' }) })
+  on('tool.call', () => ({ result: {} }))
+  await $.session.start({ cwd: '/wt/f', surface: 'terminal', isInteractive: true })
+  await call($, { tool: 'mcp__loom__loom_post', kind: 'plan', text: 'parent plan', agentId: 'p1' })
+  await call($, { tool: 'mcp__loom__loom_fork', task: 'check docs/a.md', role: 'tester', agentId: 'p1' })
+  const hive = txt(await call($, { tool: 'mcp__loom__loom_hive', agentId: 'p1' }))
+  expect(hive.match(/check docs\/a\.md/g)?.length).toBe(1)
+  expect(spawns.length).toBe(1)
+  expect((await call($, { tool: 'Grep', agentId: 'k1' })).deny).toBe(undefined)
+})
+
 test('plan refusal then allowed, through the real tool.call path; loom_hive reads by file', async ($, on) => {
   const writes = new Map<string, string>()
   boot($, on, { writes })

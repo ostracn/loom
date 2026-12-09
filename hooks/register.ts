@@ -186,6 +186,7 @@ async function fork($: any, id: string | undefined, e: any) {
     const parent = gate.registry.get(id)
     await gate.noteSpawn({ id: r.agentId, type: retried ? 'loom:' + me.role : role ? 'loom:' + role : 'fork', status: 'running', cwd: parent.cwd, model: r.model, parentId: id, loom: !!role || parent.isLoom })
   }
+  if (r.agentId) await gate.autoPlan(r.agentId, 'fork', task)
   const child = r.agentId ? `${gate.registry.get(r.agentId).instance} (${r.agentId})` : 'a child'
   return { result: `Forked ${child} under ${gate.registry.get(id).instance}. ${retried ? 'The host owns it, so its report goes to main, which relays; its findings go to the hive.' : 'Its report comes back to you; its findings go to the hive.'}` }
 }
@@ -278,6 +279,7 @@ export const register: Register = (on, options) => {
         bind($)
         const parent = gate.registry.get(e.parentAgentId)
         await gate.noteSpawn({ id: r.agentId, type: e.subagentType, status: 'running', cwd: e.cwd ?? parent.cwd, model: r.model, parentId: e.parentAgentId, loom: isLoomRole(e.subagentType) || forkOfLoom })
+        if (!e.resume) await gate.autoPlan(r.agentId, e.description, e.prompt)
         paneSpawn($, e, r.agentId)
       }
     } catch (err) {

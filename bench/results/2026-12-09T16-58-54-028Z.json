@@ -1,0 +1,402 @@
+{
+  "stamp": "2026-12-09T16-58-54-028Z",
+  "fixture": "contract",
+  "model": "haiku",
+  "runs": 4,
+  "summary": {
+    "loom-old": {
+      "passRate": {
+        "mean": 1,
+        "median": 1
+      },
+      "wallS": {
+        "mean": 61.957,
+        "median": 61.2755
+      },
+      "costUsd": {
+        "mean": 0.02902883625,
+        "median": 0.028805635000000003
+      },
+      "mainTurns": {
+        "mean": 5,
+        "median": 5
+      },
+      "agentCalls": {
+        "mean": 21,
+        "median": 21.5
+      },
+      "modelCalls": {
+        "mean": 28,
+        "median": 28
+      }
+    }
+  },
+  "rows": [
+    {
+      "arm": "loom",
+      "label": "loom-old",
+      "run": 1,
+      "dir": "C:\\Users\\vsehd\\AppData\\Local\\Temp\\loom-bench\\2026-12-09T16-58-54-028Z-loom-1",
+      "exit": 0,
+      "pass": 14,
+      "total": 14,
+      "passRate": 1,
+      "wallS": 60.692,
+      "costUsd": 0.032237264999999994,
+      "mainTurns": 2,
+      "mainCalls": 9,
+      "agents": 3,
+      "agentCalls": 23,
+      "agentUserTurns": 3,
+      "modelCalls": 32,
+      "loom": {
+        "turns": 11,
+        "mainTurns": 6,
+        "posts": 11,
+        "wakes": null,
+        "sent": 33,
+        "turnS": 10.295272727272728,
+        "session": {
+          "type": "session",
+          "at": 1796835594633,
+          "reason": "other",
+          "agents": 3,
+          "spawnsByRole": {
+            "feature-builder": 2,
+            "unit-tester": 1
+          },
+          "peakConcurrent": 3,
+          "wallMs": 58235,
+          "turns": 11,
+          "steps": 32,
+          "activeMs": 113248,
+          "input": 78,
+          "output": 20673,
+          "cacheRead": 740069,
+          "cacheWrite": 91649,
+          "costUsd": 0.018051,
+          "costUnknown": false,
+          "toolCalls": 42,
+          "toolErrors": 0,
+          "toolMs": 28947,
+          "claims": 5,
+          "deniedClaim": 0,
+          "deniedStale": 0,
+          "deniedPlan": 0,
+          "sent": 33,
+          "received": 33,
+          "posts": 11,
+          "postsByKind": {
+            "plan": 3,
+            "reply": 7,
+            "finding": 1
+          },
+          "forks": 0,
+          "changedFiles": 5,
+          "turnP50Ms": 5090,
+          "turnP95Ms": 35262,
+          "toolP50Ms": 157,
+          "toolP95Ms": 3553,
+          "firstToolP50Ms": 2207,
+          "firstToolP95Ms": 2669,
+          "replyP50Ms": 4069,
+          "replyP95Ms": 5352,
+          "costPerChangedFileUsd": 0.00361,
+          "costPerPostUsd": 0.001641,
+          "cacheHitRate": 0.8897,
+          "mainCostUsd": 0.032237264999999994,
+          "mainCostUnknown": false,
+          "rateLimits": [
+            {
+              "kind": "five_hour",
+              "percentUsed": 8,
+              "resetsAt": "2026-12-09T20:50:00.000Z"
+            },
+            {
+              "kind": "seven_day",
+              "percentUsed": 66,
+              "resetsAt": "2026-12-14T06:00:00.000Z"
+            }
+          ],
+          "errors": 0,
+          "errorsByKind": {},
+          "costIsEstimate": true
+        }
+      }
+    },
+    {
+      "arm": "loom",
+      "label": "loom-old",
+      "run": 2,
+      "dir": "C:\\Users\\vsehd\\AppData\\Local\\Temp\\loom-bench\\2026-12-09T16-58-54-028Z-loom-2",
+      "exit": 0,
+      "pass": 14,
+      "total": 14,
+      "passRate": 1,
+      "wallS": 67.99,
+      "costUsd": 0.028426740000000002,
+      "mainTurns": 8,
+      "mainCalls": 5,
+      "agents": 3,
+      "agentCalls": 23,
+      "agentUserTurns": 3,
+      "modelCalls": 28,
+      "loom": {
+        "turns": 4,
+        "mainTurns": 1,
+        "posts": 15,
+        "wakes": null,
+        "sent": 45,
+        "turnS": 33.32375,
+        "session": {
+          "type": "session",
+          "at": 1796835602258,
+          "reason": "other",
+          "agents": 3,
+          "spawnsByRole": {
+            "unit-tester": 1,
+            "feature-builder": 2
+          },
+          "peakConcurrent": 3,
+          "wallMs": 65051,
+          "turns": 4,
+          "steps": 28,
+          "activeMs": 133295,
+          "input": 56,
+          "output": 18916,
+          "cacheRead": 545814,
+          "cacheWrite": 85144,
+          "costUsd": 0.013549,
+          "costUnknown": false,
+          "toolCalls": 49,
+          "toolErrors": 0,
+          "toolMs": 92900,
+          "claims": 5,
+          "deniedClaim": 0,
+          "deniedStale": 0,
+          "deniedPlan": 0,
+          "sent": 45,
+          "received": 45,
+          "posts": 15,
+          "postsByKind": {
+            "plan": 3,
+            "reply": 12
+          },
+          "forks": 0,
+          "changedFiles": 5,
+          "turnP50Ms": 25032,
+          "turnP95Ms": 64221,
+          "toolP50Ms": 111,
+          "toolP95Ms": 22923,
+          "firstToolP50Ms": 2986,
+          "firstToolP95Ms": 3110,
+          "replyP50Ms": 3060,
+          "replyP95Ms": 3689,
+          "costPerChangedFileUsd": 0.00271,
+          "costPerPostUsd": 0.000903,
+          "cacheHitRate": 0.865,
+          "mainCostUsd": 0.028426740000000002,
+          "mainCostUnknown": false,
+          "rateLimits": [
+            {
+              "kind": "five_hour",
+              "percentUsed": 8,
+              "resetsAt": "2026-12-09T20:50:00.000Z"
+            },
+            {
+              "kind": "seven_day",
+              "percentUsed": 66,
+              "resetsAt": "2026-12-14T06:00:00.000Z"
+            }
+          ],
+          "errors": 0,
+          "errorsByKind": {},
+          "costIsEstimate": true
+        }
+      }
+    },
+    {
+      "arm": "loom",
+      "label": "loom-old",
+      "run": 3,
+      "dir": "C:\\Users\\vsehd\\AppData\\Local\\Temp\\loom-bench\\2026-12-09T16-58-54-028Z-loom-3",
+      "exit": 0,
+      "pass": 14,
+      "total": 14,
+      "passRate": 1,
+      "wallS": 61.859,
+      "costUsd": 0.02918453,
+      "mainTurns": 2,
+      "mainCalls": 8,
+      "agents": 3,
+      "agentCalls": 20,
+      "agentUserTurns": 3,
+      "modelCalls": 28,
+      "loom": {
+        "turns": 7,
+        "mainTurns": 4,
+        "posts": 11,
+        "wakes": null,
+        "sent": 30,
+        "turnS": 14.198,
+        "session": {
+          "type": "session",
+          "at": 1796835657381,
+          "reason": "other",
+          "agents": 3,
+          "spawnsByRole": {
+            "feature-builder": 2,
+            "unit-tester": 1
+          },
+          "peakConcurrent": 3,
+          "wallMs": 59278,
+          "turns": 7,
+          "steps": 28,
+          "activeMs": 99386,
+          "input": 62,
+          "output": 19236,
+          "cacheRead": 617438,
+          "cacheWrite": 84410,
+          "costUsd": 0.016121,
+          "costUnknown": false,
+          "toolCalls": 44,
+          "toolErrors": 0,
+          "toolMs": 23008,
+          "claims": 5,
+          "deniedClaim": 0,
+          "deniedStale": 0,
+          "deniedPlan": 0,
+          "sent": 30,
+          "received": 30,
+          "posts": 11,
+          "postsByKind": {
+            "plan": 3,
+            "reply": 6,
+            "finding": 2
+          },
+          "forks": 0,
+          "changedFiles": 5,
+          "turnP50Ms": 13422,
+          "turnP95Ms": 32204,
+          "toolP50Ms": 123,
+          "toolP95Ms": 2474,
+          "firstToolP50Ms": 2782,
+          "firstToolP95Ms": 3072,
+          "replyP50Ms": 2690,
+          "replyP95Ms": 2933,
+          "costPerChangedFileUsd": 0.003224,
+          "costPerPostUsd": 0.001466,
+          "cacheHitRate": 0.8797,
+          "mainCostUsd": 0.02918453,
+          "mainCostUnknown": false,
+          "rateLimits": [
+            {
+              "kind": "five_hour",
+              "percentUsed": 9,
+              "resetsAt": "2026-12-09T20:50:00.000Z"
+            },
+            {
+              "kind": "seven_day",
+              "percentUsed": 66,
+              "resetsAt": "2026-12-14T06:00:00.000Z"
+            }
+          ],
+          "errors": 0,
+          "errorsByKind": {},
+          "costIsEstimate": true
+        }
+      }
+    },
+    {
+      "arm": "loom",
+      "label": "loom-old",
+      "run": 4,
+      "dir": "C:\\Users\\vsehd\\AppData\\Local\\Temp\\loom-bench\\2026-12-09T16-58-54-028Z-loom-4",
+      "exit": 0,
+      "pass": 14,
+      "total": 14,
+      "passRate": 1,
+      "wallS": 57.287,
+      "costUsd": 0.02626681,
+      "mainTurns": 8,
+      "mainCalls": 6,
+      "agents": 3,
+      "agentCalls": 18,
+      "agentUserTurns": 3,
+      "modelCalls": 24,
+      "loom": {
+        "turns": 4,
+        "mainTurns": 1,
+        "posts": 9,
+        "wakes": null,
+        "sent": 27,
+        "turnS": 28.358,
+        "session": {
+          "type": "session",
+          "at": 1796835660348,
+          "reason": "other",
+          "agents": 3,
+          "spawnsByRole": {
+            "feature-builder": 2,
+            "unit-tester": 1
+          },
+          "peakConcurrent": 3,
+          "wallMs": 55129,
+          "turns": 4,
+          "steps": 24,
+          "activeMs": 113432,
+          "input": 48,
+          "output": 17060,
+          "cacheRead": 493606,
+          "cacheWrite": 80683,
+          "costUsd": 0.011436,
+          "costUnknown": false,
+          "toolCalls": 41,
+          "toolErrors": 0,
+          "toolMs": 81139,
+          "claims": 5,
+          "deniedClaim": 0,
+          "deniedStale": 0,
+          "deniedPlan": 0,
+          "sent": 27,
+          "received": 27,
+          "posts": 9,
+          "postsByKind": {
+            "plan": 3,
+            "reply": 6
+          },
+          "forks": 0,
+          "changedFiles": 5,
+          "turnP50Ms": 21966,
+          "turnP95Ms": 54259,
+          "toolP50Ms": 128,
+          "toolP95Ms": 20397,
+          "firstToolP50Ms": 3221,
+          "firstToolP95Ms": 3810,
+          "replyP50Ms": 3219,
+          "replyP95Ms": 4919,
+          "costPerChangedFileUsd": 0.002287,
+          "costPerPostUsd": 0.001271,
+          "cacheHitRate": 0.8594,
+          "mainCostUsd": 0.02626681,
+          "mainCostUnknown": false,
+          "rateLimits": [
+            {
+              "kind": "five_hour",
+              "percentUsed": 9,
+              "resetsAt": "2026-12-09T20:50:00.000Z"
+            },
+            {
+              "kind": "seven_day",
+              "percentUsed": 66,
+              "resetsAt": "2026-12-14T06:00:00.000Z"
+            }
+          ],
+          "errors": 0,
+          "errorsByKind": {},
+          "costIsEstimate": true
+        }
+      }
+    }
+  ]
+}

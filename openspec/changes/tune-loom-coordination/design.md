@@ -10,6 +10,8 @@
 - The reply-before-editing rule goes. Claims deny a second writer and versions deny stale edits, so the rule bought nothing but replies.
 - `isTeammateRefusal(reason)` is exported from hooks/register.ts so the thrown and returned-deny refusal paths are testable without the host.
 
+- Auto-plan: when a loom agent is spawned (agent.spawn hook, loom_fork), loom posts its plan: kind plan, text the spawn description plus the first 240 characters of the task before the rules block, files the paths the task names (at most 10). It is a notice like any post, wakes nobody, and marks the agent planned. Measured: a self-posted plan cost every agent a whole model call before its first tool. The plan gate stays only as a fallback for a loom agent with no plan (the auto-post failed). A resumed agent is not planned again. Rules are shortened: every line costs tokens in every agent.
+
 ## Risks
 
 - A peer that makes no tool call sees a notice late. Mitigated: urgent matters use loom_send or kind=question.

@@ -14,4 +14,5 @@
 ## 3. Docs and proof
 
 - [x] 3.1 README: remove duplicated bullets, state the wake rule
+- [x] 3.3 Auto-plan on spawn and fork, shorter rules, benchmark prompt stays in the current directory
 - [ ] 3.2 Benchmark in bench/ comparing loom with plain subagents on correctness, turns, wall time and cost

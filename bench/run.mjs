@@ -28,7 +28,7 @@ if (!['loom', 'plain', 'both'].includes(armOpt) || !(runs > 0) || !(conc > 0)) {
   process.exit(2)
 }
 const cfg = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
-const base = 'Read TASK.md. Do it with three subagents working in parallel: ' + fs.readFileSync(path.join(fx, 'split.txt'), 'utf8').trim() + ' Wait for all, run node --test, fix failures, then stop.'
+const base = 'Read TASK.md. Do it with three subagents working in parallel: ' + fs.readFileSync(path.join(fx, 'split.txt'), 'utf8').trim() + ' Wait for all, run node --test, fix failures, then stop. Work in this directory on the current branch: do not create branches, worktrees or commits.'
 const extra = {
   loom: ' Use loom roles: loom:feature-builder (two instances) and loom:unit-tester.',
   plain: ' Use general-purpose subagents.',

@@ -1,0 +1,107 @@
+{
+  "stamp": "2026-12-09T16-54-53-121Z",
+  "model": "haiku",
+  "runs": 4,
+  "summary": {
+    "plain": {
+      "passRate": {
+        "mean": 1,
+        "median": 1
+      },
+      "wallS": {
+        "mean": 58.240750000000006,
+        "median": 54.714
+      },
+      "costUsd": {
+        "mean": 0.023151818750000004,
+        "median": 0.0232078875
+      },
+      "mainTurns": {
+        "mean": 6.75,
+        "median": 7.5
+      },
+      "agentCalls": {
+        "mean": 12.25,
+        "median": 12.5
+      },
+      "modelCalls": {
+        "mean": 18.5,
+        "median": 17.5
+      }
+    }
+  },
+  "rows": [
+    {
+      "arm": "plain",
+      "label": "plain",
+      "run": 1,
+      "dir": "C:\\Users\\vsehd\\AppData\\Local\\Temp\\loom-bench\\2026-12-09T16-54-53-121Z-plain-1",
+      "exit": 0,
+      "pass": 14,
+      "total": 14,
+      "passRate": 1,
+      "wallS": 50.002,
+      "costUsd": 0.023391645,
+      "mainTurns": 9,
+      "mainCalls": 6,
+      "agents": 3,
+      "agentCalls": 10,
+      "agentUserTurns": 3,
+      "modelCalls": 16
+    },
+    {
+      "arm": "plain",
+      "label": "plain",
+      "run": 2,
+      "dir": "C:\\Users\\vsehd\\AppData\\Local\\Temp\\loom-bench\\2026-12-09T16-54-53-121Z-plain-2",
+      "exit": 0,
+      "pass": 14,
+      "total": 14,
+      "passRate": 1,
+      "wallS": 73.533,
+      "costUsd": 0.024387535000000002,
+      "mainTurns": 7,
+      "mainCalls": 5,
+      "agents": 3,
+      "agentCalls": 13,
+      "agentUserTurns": 3,
+      "modelCalls": 18
+    },
+    {
+      "arm": "plain",
+      "label": "plain",
+      "run": 3,
+      "dir": "C:\\Users\\vsehd\\AppData\\Local\\Temp\\loom-bench\\2026-12-09T16-54-53-121Z-plain-3",
+      "exit": 0,
+      "pass": 14,
+      "total": 14,
+      "passRate": 1,
+      "wallS": 53.026,
+      "costUsd": 0.021803965,
+      "mainTurns": 8,
+      "mainCalls": 5,
+      "agents": 3,
+      "agentCalls": 12,
+      "agentUserTurns": 3,
+      "modelCalls": 17
+    },
+    {
+      "arm": "plain",
+      "label": "plain",
+      "run": 4,
+      "dir": "C:\\Users\\vsehd\\AppData\\Local\\Temp\\loom-bench\\2026-12-09T16-54-53-121Z-plain-4",
+      "exit": 0,
+      "pass": 14,
+      "total": 14,
+      "passRate": 1,
+      "wallS": 56.402,
+      "costUsd": 0.02302413,
+      "mainTurns": 3,
+      "mainCalls": 9,
+      "agents": 3,
+      "agentCalls": 14,
+      "agentUserTurns": 3,
+      "modelCalls": 23
+    }
+  ]
+}

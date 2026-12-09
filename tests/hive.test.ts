@@ -30,6 +30,22 @@ test('plan before tools: a loom agent is refused until it posts a plan, loom too
   expect(s.events.some(e => e.type === 'deny' && e.kind === 'plan')).toBe(true)
 })
 
+test('autoPlan posts once per agent with parsed files, wakes nobody, and lifts the plan gate', async () => {
+  const s = sim([agent('a1', 'builder'), agent('a2', 'tester')], { plan: true })
+  const id = await s.g.autoPlan('a1', 'add sub', 'Edit src/math.js to add sub()')
+  expect(id).toBe('anon-1')
+  expect(s.g.hive.posts[0]).toMatchObject({ kind: 'plan', from: 'builder#1', files: ['src/math.js'], text: 'add sub: Edit src/math.js to add sub()' })
+  expect(s.g.hive.planned.has('a1')).toBe(true)
+  expect(await s.g.autoPlan('a1', 'add sub', 'again')).toBeUndefined()
+  expect(s.g.hive.posts.length).toBe(1)
+  expect(s.g.deliver('a2')[0]).toContain('plan from builder#1')
+  expect(s.events.some(e => e.type === 'message')).toBe(false)
+  expect((await call(s, { tool: 'Read', agentId: 'a1', file_path: f(X, 'a.ts') })).denied).toBe(undefined)
+  expect((await call(s, { tool: 'Read', agentId: 'a2', file_path: f(X, 'a.ts') })).denied).toContain('post your plan first')
+  await s.g.noteSpawn({ id: 'g1', type: 'general-purpose', status: 'running', cwd: X })
+  expect(await s.g.autoPlan('g1', 'x', 'y')).toBeUndefined()
+})
+
 test('a fork child of a loom agent is a loom agent: it is refused until it posts a plan', async () => {
   const s = sim([agent('a1', 'builder')], { plan: true })
   await s.g.noteSpawn({ id: 'c1', type: 'fork', status: 'running', cwd: X, parentId: 'a1', loom: true })

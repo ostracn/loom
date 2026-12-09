@@ -212,7 +212,7 @@ test('swarm: header counts, child indented under its parent, stable colours, act
   await spawn($, 'loom:tester')
   const call = $.tool.call as any
   await call({ tool: 'mcp__loom__loom_post', kind: 'plan', text: 'add sub() to math', agentId: 'a1' })
-  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 's1-1', text: 'fine by me', agentId: 'a2' })
+  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 's1-3', text: 'fine by me', agentId: 'a2' })
   await call({ tool: 'mcp__loom__loom_post', kind: 'idea', text: 'x'.repeat(300), agentId: 'a2' })
   await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 's1-99', text: 'orphan', agentId: 'a2' }).catch(() => {})
   await call({ tool: 'Edit', file_path: '/wt/p/src/math.js', old_string: 'a', new_string: 'b', agentId: 'a1' })
@@ -227,12 +227,13 @@ test('swarm: header counts, child indented under its parent, stable colours, act
   expect(colorOf('tester#1')).toBe(colorOf('tester#1'))
   expect(colour('feature-builder#1')).toBeDefined()
   const kinds = all.filter((t: any) => ['PLAN', 'REPLY'].includes(String(t.text).trim()))
-  expect(kinds.map((t: any) => t.props.color)).toEqual([KIND_COLORS.plan, KIND_COLORS.reply])
-  expect(text).toMatch(/↳ #s1-2 /)
+  expect(kinds.filter((t: any) => String(t.text).trim() === 'REPLY').map((t: any) => t.props.color)).toEqual([KIND_COLORS.reply])
+  expect(kinds.filter((t: any) => String(t.text).trim() === 'PLAN').every((t: any) => t.props.color === KIND_COLORS.plan)).toBe(true)
+  expect(text).toMatch(/↳ #s1-4 /)
   expect(text).not.toContain('x'.repeat(200))
   await ui.press({ key: 'hive' })
   const hive = await texts(ui)
-  expect(hive).toMatch(/#s1-3 [\s\S]*IDEA[\s\S]*#s1-1 [\s\S]*PLAN[\s\S]*↳ #s1-2 /)
+  expect(hive).toMatch(/#s1-5 [\s\S]*IDEA[\s\S]*#s1-3 [\s\S]*PLAN[\s\S]*↳ #s1-4 /)
   await ui.unmount()
 })
 
@@ -325,7 +326,6 @@ test('tab bar: one line, selected tab bold and inverse, others dim, Errors count
 test('hive: badge per kind, files relative with forward slashes, empty states', async ($, on) => {
   boot($, on)
   await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
-  await spawn($, 'loom:feature-builder')
   const ui0 = await $.ui.mount(PANE as any)
   expect(await texts(ui0)).toContain('No conversation yet.')
   await ui0.press({ key: 'hive' })
@@ -333,6 +333,7 @@ test('hive: badge per kind, files relative with forward slashes, empty states', 
   await ui0.press({ key: 'errors' })
   expect(await texts(ui0)).toContain('No errors.')
   await ui0.unmount()
+  await spawn($, 'loom:feature-builder')
   const call = $.tool.call as any
   const kinds = ['plan', 'idea', 'finding', 'decision', 'question']
   for (const k of kinds) await call({ tool: 'mcp__loom__loom_post', kind: k, text: 'hello ' + k, agentId: 'a1', files: ['/wt/p/src/a.ts', 'C:\\elsewhere\\x\\b.ts'] })

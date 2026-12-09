@@ -2,6 +2,7 @@ import { Bus } from './bus'
 import { ClaimTable, denyText, type Who } from './claims'
 import { Hive, KINDS, type Kind, type Post } from './hive'
 import { Mailbox, sendMessage, type SendFn, type Target } from './messaging'
+import { planFrom } from './rules'
 import { NoticeQueue } from './notices'
 import { resolvePath } from './paths'
 import { AgentRegistry, MAIN, type AgentLite, type Entry } from './registry'
@@ -106,6 +107,18 @@ export class Gate {
     this.registry.add(lite, this.io.now())
     this.tel.sample([lite])
     this.tel.spawned(!!a.parentId && a.parentId !== MAIN)
+  }
+
+  // Posts a spawned loom agent's plan for it, so the gate never has to refuse it. Once per agent; a failure leaves the gate as the fallback.
+  async autoPlan(id: string, description: string | undefined, prompt: string): Promise<string | undefined> {
+    if (!this.registry.get(id).isLoom || this.hive.planned.has(id)) return undefined
+    try {
+      const { text, files } = planFrom(description, prompt)
+      const r = await this.post(id, { kind: 'plan', text, files }, async () => ({ isDelivered: true }))
+      return r.ok ? r.post.id : undefined
+    } catch {
+      return undefined
+    }
   }
 
   // The claim and version key use the worktree that holds the file, which is not the agent's own when it edits across worktrees.
