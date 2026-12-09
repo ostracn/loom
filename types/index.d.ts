@@ -18,6 +18,6 @@ export type LoomVersionRow = {
 
 declare module 'claude-code' {
   interface PluginState {
-    loom: { claims: LoomClaimRow[]; versions: LoomVersionRow[] }
+    loom: { claims: LoomClaimRow[]; versions: LoomVersionRow[]; tab: string; tick: number }
   }
 }

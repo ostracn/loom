@@ -3,6 +3,7 @@ import { WRITE_TOOLS, Unversioned, type CallInput } from './gate'
 import { withRules } from './rules'
 import { ensureExclude, type GitIo } from './exclude'
 import { gate } from './state'
+import { paneSpawn, paneStart, register as registerPane } from './pane'
 
 const CLAIMS = { plugin: 'loom', key: 'claims' } as const
 const VERSIONS = { plugin: 'loom', key: 'versions' } as const
@@ -118,7 +119,8 @@ async function loomTool($: any, e: any, name: string) {
   return { result: r.text }
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  registerPane(on, options)
   on('session.start', async ($: any, e: any, next: any) => {
     bind($)
     try {
@@ -132,6 +134,7 @@ export const register: Register = on => {
         gate.claims.load((await $.state.get(CLAIMS)).value ?? [])
         gate.versions.load((await $.state.get(VERSIONS)).value ?? [])
       }
+      await paneStart($)
       logDir = gate.registry.get(undefined).worktree + '/.loom/logs'
       sessionId = await $.session.id()
       await ensureExclude(gitIo($), logDir.replace(/\/\.loom\/logs$/, ''))
@@ -184,6 +187,7 @@ export const register: Register = on => {
         bind($)
         const parent = gate.registry.get(e.parentAgentId)
         await gate.noteSpawn({ id: r.agentId, type: e.subagentType, status: 'running', cwd: e.cwd ?? parent.cwd, model: r.model })
+        paneSpawn($, e, r.agentId)
       }
     } catch (err) {
       gate.bus.emit({ type: 'error', where: 'agent.spawn', message: String(err) })

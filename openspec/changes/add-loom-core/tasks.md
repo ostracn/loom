@@ -41,9 +41,10 @@
 
 ## 7. Pane
 
-- [ ] 7.1 Draw the loom pane with Agents, Mailbox, Metrics and Errors tabs, opened on first spawn and by a slash command, and verify with a pane test (`claude plugin test`)
-- [ ] 7.2 Filter the Mailbox to discussion only and add the unseen-error badge, and verify with tests for both scenarios
+- [x] 7.1 Draw the loom pane with Agents, Mailbox, Metrics and Errors tabs, opened on first spawn and by a slash command, and verify with a pane test (`claude plugin test`)
+- [x] 7.2 Filter the Mailbox to discussion only and add the unseen-error badge, and verify with tests for both scenarios
 - [ ] 7.3 Hide or collapse subagent rows in the main chat while keeping results delivered, and verify by screenshot in a sandbox session and by a test that `agent.report` is never consumed
+  - Done: stub rows (ToolUse, ToolGroup, UserMessage, AgentRow) and the `agent.report` test in tests/pane.test.ts. Not done: the sandbox screenshot check, which is the owner's (visual confirmation of the one-line stubs and whether Spinner/row removal is wanted).
 
 ## 8. Integration
 
