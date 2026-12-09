@@ -2,7 +2,7 @@
 
 ## 0. Gate on the spike
 
-- [ ] 0.1 Fold every `spike-coordination-api` finding into design.md, resolving each "pending spike" decision, and verify no "pending spike" marker remains
+- [x] 0.1 Fold every `spike-coordination-api` finding into design.md, resolving each "pending spike" decision, and verify no "pending spike" marker remains
 
 ## 1. Mod scaffold
 

@@ -2,7 +2,7 @@
 
 ## Context
 
-Loom is a Claude Code mod: one hooks module, agent role files and skills, loaded by Claude Code 2.1.340 or later. The specs in this change define the behaviour; this file covers how. Decisions marked **(pending spike)** depend on `spike-coordination-api` and are revised once it reports.
+Loom is a Claude Code mod: one hooks module, agent role files and skills, loaded by Claude Code 2.1.340 or later. The specs in this change define the behaviour; this file covers how. The API questions this design depended on were settled by `spike-coordination-api` (see Decisions).
 
 API facts this design relies on, from the mod API declarations (`claude-code.d.ts`, 2.1.340):
 - every `tool.call` input carries the calling subagent's `agentId`, absent for the main conversation (:392-401)
@@ -32,7 +32,7 @@ API facts this design relies on, from the mod API declarations (`claude-code.d.t
       |
       v
  +-----------------------------------------------+
- | gate  (tool.check or tool.call, pending spike) |
+ | gate  (tool.call)                              |
  |  identify agent (agentId -> role, worktree)    |
  |  write?  claim free or ours?    else DENY      |
  |          version current?       else DENY+diff |
@@ -47,40 +47,47 @@ API facts this design relies on, from the mod API declarations (`claude-code.d.t
       |             queue diff notice for worktree peers
       +-- error:    metrics + error log, version unchanged
       v
- notices delivered on the agent's next tool result
- (result context; fallback session.send)  -- pending spike
+ notices delivered on the agent's next tool result (result context)
 ```
 
 Module layout: `gate` (claims and versions), `messaging` (announce, direct, role sends, notice queue), `roster` (spawn hook, shared rules block), `metrics` (turn and agent accounting), `errors`, `log` (JSONL writer), `pane` (ui.render hooks and tabs). Each is a plain module imported by one `register`.
 
 ## Decisions
 
-### Claims and versions live in `$.state` under compare-and-set
-Every claim and version change is one `$.state.set` with `ifVersion`; on a version conflict the gate re-reads and re-checks. This is correct whether or not all agents share one module instance. If the spike shows one shared instance (Q1, Q2), an in-memory map in front of `$.state` removes the read cost. Alternative: a lock file on disk, as in the surveyed toolkit. It's slower and leaves stale locks after a crash.
+The spike (`spike/FINDINGS.md` on branch `spike-coordination-api`, Claude Code 2.1.340) settled the open API questions; each is cited as Q1-Q9.
+
+### Claims live in a module-level map, mirrored to `$.state`
+One module instance serves the main conversation and every subagent (Q1), and a synchronous check-and-claim with no `await` inside it never interleaved in 20 races (Q2). So the claim table is a module-level `Map` keyed by worktree and path, checked and set in one synchronous step. After each change it is copied to `$.state`, which feeds the pane and lets a hot reload restore the table, since module variables start over on reload. `$.state`'s `ifVersion` is not used for claims: the spike showed compare-and-set alone let all three racers "win" (Q2).
 
 ### Claim on first successful write, released three ways
 No explicit "claim" tool: the first allowed write claims the file. Release is explicit (`loom_release`), on idle timeout (default 120 s, checked by `$.clock`), or when the holder's `agent.report` fires. Every claim records its last write time, so the timeout really runs. A timeout that is only advertised is a known failure in the surveyed toolkit.
 
 ### Versions use content hashes as the ground truth
-Each tracked file keeps `{version, hash, lastWriter}`. Before an edit, the gate hashes the file on disk. A mismatch with the recorded hash means an outside change (by hand, git or Bash), so the version is bumped with writer `outside`. This catches shell-command writes the gate never saw as edits.
+Each tracked file keeps `{version, hash, lastWriter}` in a module-level map, mirrored to `$.state` like the claims. Before an edit, the gate hashes the file on disk. A mismatch with the recorded hash means an outside change (by hand, git or Bash), so the version is bumped with writer `outside`.
 
-### Deny point (pending spike, Q6)
-`tool.check` also receives `agentId` and is designed for verdicts. `tool.call` sees results. The plan is to deny in `tool.check` (if it shows the reason to the model) and record in `tool.call`. If `tool.check` cannot carry a reason, both happen in `tool.call`.
+### Deny in `tool.call`
+`tool.call` fires before `tool.check`, and a deny there reaches the agent as loom's reason alone. A `tool.check` deny mixes in other plugins' names (Q6). So the gate denies, and records results, in one `tool.call` hook. Loom never answers `tool.check`, which leaves permissions to Claude Code and other mods.
 
-### Notices ride on the next tool result (pending spike, Q3, Q4)
-Worktree notices queue per agent and attach to that agent's next tool result as `context`. If the spike shows `context` from `tool.call` doesn't reach the model, they go by `session.send`. Announcements and direct messages always use `session.send`, and each send's `isDelivered`/`reason` is reported per recipient. Notices are batched per file: several writes to one file before delivery become one notice carrying the combined diff.
+### Notices ride on the next tool result
+Worktree notices queue per agent and are attached to that agent's next tool result as `context`. This reached the model 5 of 5 times (Q3). Notices are worded as plain facts ("src/a.ts is now v5, changed by tester#2: <diff>"), not commands. Several writes to one file before delivery become one notice carrying the combined diff. If an agent makes no tool call for a while, its queue is not flushed; the stale-edit denial covers that case.
 
-### Roles are agent files plus a spawn hook (pending spike, Q7)
-The 64 roles are `agents/<role>.md` files with frontmatter for model and tools. An `agent.spawn` hook appends the shared rules block. If the spike shows spawn-time prompt changes don't apply to file-defined agents, loom builds each prompt as role text plus the rules block and registers the roles with `$.agent.register`. Spawn-guidance skills are generated from the role files by a script, so they cannot disagree with them.
+### Messages use `session.send`
+Announcements, direct and role-addressed messages go by `$.session.send`, which reached foreground, background and plugin-spawned agents mid-turn, 5 of 5 each (Q4). The sender gets each recipient's `isDelivered` and `reason`. Loom's verbs (`loom_release`, `loom_announce`, `loom_send`, `loom_inbox`) are plugin tools from `$.tool.register`. They appear as `mcp__loom__<name>`, and the answering hook sees the caller's `agentId` (Q5).
 
-### Pane and hiding (pending spike, Q8)
-One pane, `loom`, drawn by a `ui.render` hook on `Pane`, with tabs as buttons over a scrolling Box. Subagent rows in the main chat (`ToolUse` for Agent, `ToolGroup`, `Spinner`, task-notification `UserMessage`) are redrawn as one quiet line, or removed if the spike shows that is possible. `session.receive` consumes inter-agent messages addressed to the main conversation and shows them in the Mailbox. `agent.report` is never consumed, so results always reach the main conversation.
+### Roles are agent files; shared rules go in the task prompt at spawn
+The 64 roles are `agents/<role>.md` files with frontmatter for model and tools. An `agent.spawn` hook appends the shared rules block to the task prompt. The spawn input has no system-prompt field, and a file-defined agent quoted both its own system text and the appended rules (Q7). The hook only adds the block to loom roles, and only once. Spawn-guidance skills are generated from the role files by a script.
 
-### Metrics from engine events, kept by loom
-Live counters sit in `$.state` and feed the pane. Turn records come from `turn.complete` (`durationMs`, `usage`, `reason`). Agent records come from `$.agent.list()` and `agent.report`, and tool timing from the gate's own clock around `next(e)`. Cost is `$.session.usage().cost` plus the per-agent cost field (name pending spike, Q9), labelled as an estimate. Records hold identifiers, counts, durations and costs only.
+### Pane, and one quiet line per spawn in the main chat
+One pane, `loom`, drawn by a `ui.render` hook on `Pane`, with tabs as buttons over a scrolling Box. In the main chat, subagent rows (`ToolUse` for Agent, `ToolGroup`, `Spinner`, task-notification `UserMessage`, `AgentRow`) are redrawn as one quiet line each. Whether an empty Box removes a row entirely could not be checked headless (Q8), so the one-line stub is the design. Removal is a later option once the owner confirms it visually; the manual steps are in the spike README. `session.receive` consumes inter-agent messages addressed to the main conversation and shows them in the Mailbox. `agent.report` is never consumed, so results always reach the main conversation.
 
-### Logs are JSONL under `.loom/logs/` (pending spike, Q9)
-There is one file per session, `.loom/logs/<session-id>.jsonl`, with record types `turn`, `agent`, `tool`, `claim`, `deny`, `error` and `session`. Loom adds `.loom/` to `.git/info/exclude`. `$.store` keeps only rolling totals across sessions, because it holds at most 4 MiB. Loom's own faults also go to `$.ui.log(..., {to: 'debug'})`.
+### Loom keeps its own agent registry
+`$.agent.list()` is already empty at a subagent's `turn.complete` (Q9). So loom keeps a registry keyed by `agentId` with role (`type`), worktree (`cwd`), model, start time, last `AgentInfo.cost.usd` and token counts. It refreshes an entry from `$.agent.list()` at most once a second per agent, from `tool.call` and `agent.spawn`. The registry is the source for worktree scoping, metrics and the pane.
+
+### Metrics from engine events
+Turn records come from `turn.complete` (`agentId`, `durationMs`, `usage`, `reason`). Tool timing comes from the gate's own clock around `next(e)`. Per-agent cost comes from the registry's last `AgentInfo.cost.usd` (Q9), and session cost from `$.session.usage().cost`; both are labelled as estimates. Records hold identifiers, counts, durations and costs only.
+
+### Logs are JSONL under `.loom/logs/`, written by one serial writer
+`$.fs` has no append (Q9). So loom buffers records in memory and one writer flushes them in order, one write at a time, at most once a second and at session end. Each flush rewrites the current part file, `.loom/logs/<sessionId>.<part>.jsonl`, from the buffer. A new part starts at 1 MiB, which keeps each rewrite small and well under `$.fs`'s 4 MiB read limit. Record types: `turn`, `agent`, `tool`, `claim`, `deny`, `message`, `error`, `session`. Loom adds `.loom/` to `.git/info/exclude`. `$.store` keeps only rolling totals across sessions, because it holds at most 4 MiB. Loom's own faults also go to `$.ui.log(..., {to: 'debug'})`.
 
 ### Coexisting with other mods
 Loom only tightens: it never turns another mod's deny into an allow. Hooks call `next(e)` unless loom is denying.
@@ -184,6 +191,8 @@ Eight families of eight. Every role is spawnable any number of times. Tool codes
 - [Notices bloat agent context] → Notices are batched per file, and diffs over a size limit are cut to a summary plus a re-read instruction.
 - [64 roles crowd the main conversation's agent list] → Spawn-guidance skills narrow the choice. Role descriptions are kept to one line.
 - [Engine changes between builds] → Loom records the build it was tested on and warns at `session.start` when it differs.
+- [Winning Writes did not create files in the spike's headless run (cause unconfirmed, likely permissions)] → The integration run (task 8.1) checks that allowed writes land, interactively and headless.
+- [Hot reload wipes module state] → Claims and versions are restored from the `$.state` mirror at `session.start`.
 - [Too many simultaneous agents] → The engine's cap (20 by default) applies. The pane shows peak concurrency.
 
 ## Open Questions

@@ -33,7 +33,7 @@ None; this is the first change in the repository.
 ## Impact
 
 - New mod source in the repo: plugin manifest, hooks module, agent role files and skills.
-- Uses Claude Code's mod API (build 2.1.340 or later): `tool.call`/`tool.check`, `agent.spawn`, `agent.report`, `turn.complete`, `session.send`/`session.receive`, `ui.render`, `$.state`, `$.store`, `$.fs`.
+- Uses Claude Code's mod API (build 2.1.340 or later): `tool.call`, `agent.spawn`, `agent.report`, `turn.complete`, `session.send`/`session.receive`, `ui.render`, `$.state`, `$.store`, `$.fs`.
 - Writes logs under `.loom/` in each project, which loom adds to git's local exclude list.
-- Depends on the answers from `spike-coordination-api`. The decisions marked "pending spike" in design.md change if the spike says otherwise.
+- Builds on the findings of `spike-coordination-api`, recorded in that branch's `spike/FINDINGS.md`.
 - Running many agents at once is capped by `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`, 20 by default.
