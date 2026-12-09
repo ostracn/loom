@@ -1,0 +1,37 @@
+# loom bench
+
+A/B benchmark: does the loom plugin make multi-agent work better than plain Claude Code subagents?
+
+## Run
+
+```
+CLAUDE_CONFIG_DIR=<config dir> node bench/run.mjs --arm both --runs 5 --model haiku --concurrency 2
+```
+
+- `--arm loom|plain|both` (default both), `--runs N` per arm (default 1), `--model` (default haiku), `--concurrency` (default 2).
+- Each run copies `bench/fixture` to `<tmpdir>/loom-bench/<stamp>-<arm>-<i>`, commits it, and runs
+  `claude -p --model <m> --permission-mode auto --output-format json` there. The loom arm adds `--plugin-dir <repo root>`.
+  The environment is passed through, so set `CLAUDE_CONFIG_DIR` to a sandbox profile. Real runs cost money.
+- Both arms get the same task (`fixture/TASK.md`, three parallel subagents); only the named roles differ.
+
+## What is measured
+
+| metric | source |
+|---|---|
+| pass rate | `bench/hidden/acceptance.test.mjs` (14 tests), copied into the run dir only after the agents stop |
+| wall s | process start to exit |
+| cost $ | `total_cost_usd` of the json result |
+| main turns | `num_turns` of the json result |
+| agent model calls | distinct assistant message ids in each subagent transcript under `<config>/projects/<cwd>/<session>/subagents/` |
+| all model calls | main session calls plus agent model calls |
+| loom log | record counts by type from `<run dir>/.loom/logs/*.jsonl` (loom arm only; posts, wakes, cache hit when present) |
+
+Per-run user-turn counts are also in the json (`agentUserTurns`).
+
+## Reading it
+
+Results go to `bench/results/<stamp>.json` and `.md`: mean and median per arm, then one row per run.
+Loom is better only if pass rate is equal or higher and cost, wall time and model calls are not clearly worse.
+With few runs the spread is large: compare medians, and use at least 5 runs per arm before concluding.
+Cost and turns include the coordinating main agent; compare agent model calls to see where extra turns come from.
+The fixture's traps (duplicate skus in one order, all-or-nothing orders) only pass if the agents agree on a contract.
