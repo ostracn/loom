@@ -112,7 +112,7 @@ function bootRetry($: any, on: any, first: 'throw' | 'deny' | 'both') {
   const spawns: any[] = []
   boot($, on, { spawns, spawn: (e: any) => {
     if (e.parentAgentId) {
-      if (first === 'throw') throw new Error('teammates cannot fork')
+      if (first === 'throw') throw new Error('boom')
       return { deny: 'teammates cannot fork' } as any
     }
     return first === 'both' ? ({ deny: 'top level refused' } as any) : ({ model: 'haiku', agentId: 'host1' } as any)
@@ -120,7 +120,16 @@ function bootRetry($: any, on: any, first: 'throw' | 'deny' | 'both') {
   return spawns
 }
 
-for (const mode of ['throw', 'deny'] as const) {
+test('a thrown spawn that is not the teammate refusal is denied without a retry', async ($, on) => {
+  const spawns = bootRetry($, on, 'throw')
+  await $.session.start({ cwd: '/wt/f', surface: 'terminal', isInteractive: true })
+  const r = await call($, { tool: 'mcp__loom__loom_fork', task: 'try it', agentId: 'p1' })
+  expect(String(r.deny)).toContain('could not fork')
+  expect(String(r.deny)).not.toContain('retry without a parent')
+  expect(spawns.length).toBe(1)
+})
+
+for (const mode of ['deny'] as const) {
   test('a teammate fork refused (' + mode + ') is retried at top level and recorded under the caller', async ($, on) => {
     const spawns = bootRetry($, on, mode)
     await $.session.start({ cwd: '/wt/f', surface: 'terminal', isInteractive: true })
