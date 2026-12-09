@@ -1,0 +1,16 @@
+import test from'node:test';import assert from'node:assert';
+import{mkdtempSync,cpSync,readFileSync,writeFileSync,readdirSync}from'node:fs';import{tmpdir}from'node:os';import{join,dirname}from'node:path';import{fileURLToPath}from'node:url';
+import{check}from'./check-roles.mjs';import{generate}from'./gen-guidance.mjs';
+const real=join(dirname(fileURLToPath(import.meta.url)),'..');
+const tmp=()=>{const d=mkdtempSync(join(tmpdir(),'loom-'));cpSync(join(real,'agents'),join(d,'agents'),{recursive:true});return d;};
+const edit=(d,n,fn)=>{const p=join(d,'agents',n+'.md');writeFileSync(p,fn(readFileSync(p,'utf8')));};
+test('real roles pass',()=>assert.deepStrictEqual(check(real),[]));
+test('role edit changes generated skill',()=>{const d=tmp();const a=readFileSync(generate(d),'utf8');
+edit(d,'bugfixer',t=>t.replace(/^description:.*$/m,'description: Zebra purpose.'));
+const b=readFileSync(generate(d),'utf8');assert.notStrictEqual(a,b);assert.match(b,/Zebra purpose/);});
+test('every role appears in skill',()=>{const s=readFileSync(generate(tmp()),'utf8');for(const f of readdirSync(join(real,'agents')))assert.ok(s.includes('| '+f.slice(0,-3)+' |'));});
+for(const k of['name','description','model','tools'])test('catches missing '+k,()=>{const d=tmp();edit(d,'bugfixer',t=>t.replace(new RegExp('^'+k+':.*\\r?\\n','m'),''));assert.ok(check(d).length);});
+test('catches duplicate name',()=>{const d=tmp();edit(d,'bugfixer',t=>t.replace('name: bugfixer','name: refactorer'));assert.ok(check(d).some(x=>/duplicate/.test(x)));});
+test('catches write tool on reviewer',()=>{const d=tmp();edit(d,'code-reviewer',t=>t.replace(/^tools: /m,'tools: Write, '));assert.ok(check(d).some(x=>/read-only/.test(x)));});
+test('catches Bash on researcher',()=>{const d=tmp();edit(d,'code-searcher',t=>t.replace(/^tools: /m,'tools: Bash, '));assert.ok(check(d).some(x=>/read-only/.test(x)));});
+test('catches wrong count',()=>{const d=tmp();writeFileSync(join(d,'agents','extra.md'),'---\nname: extra\ndescription: x\nmodel: haiku\ntools: Read\n---\n');assert.ok(check(d).some(x=>/expected 64/.test(x)));});

@@ -1,0 +1,10 @@
+{
+  "name": "loom",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gen:guidance": "node scripts/gen-guidance.mjs",
+    "check:roles": "node scripts/check-roles.mjs",
+    "test": "node --test scripts/"
+  }
+}
