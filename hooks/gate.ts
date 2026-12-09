@@ -60,12 +60,14 @@ export class Gate {
     this.tel.spawned()
   }
 
-  private target(e: CallInput) {
+  // The claim and version key use the worktree that holds the file, which is not the agent's own when it edits across worktrees.
+  private async target(e: CallInput) {
     const entry = this.registry.get(e.agentId)
     const raw = e.tool === 'NotebookEdit' ? e.notebook_path ?? e.file_path : e.file_path ?? e.notebook_path
     if (typeof raw !== 'string' || !raw) return undefined
     const path = resolvePath(entry.cwd, raw)
-    return { entry, worktree: entry.worktree, path, key: vkey(entry.worktree, path) }
+    const worktree = path.startsWith(entry.worktree + '/') ? entry.worktree : await this.roots.root(path.slice(0, Math.max(path.lastIndexOf('/'), 0)) || '/')
+    return { entry, worktree, path, key: vkey(worktree, path) }
   }
 
   // Runs before the tool. A write claims first (synchronous, before any await), then reads the file: no other loom write
@@ -73,7 +75,7 @@ export class Gate {
   async before(e: CallInput): Promise<Verdict> {
     const isWrite = WRITE_TOOLS.has(e.tool)
     if (!isWrite && e.tool !== 'Read') return {}
-    const t = this.target(e)
+    const t = await this.target(e)
     if (!t) return {}
     if (!isWrite) return { pending: { ...t, isNew: false, before: 0 } }
     const now = this.io.now()

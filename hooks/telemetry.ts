@@ -16,6 +16,7 @@ export class Telemetry {
   target: LogDeps['target'] = () => undefined
   write: LogDeps['write'] = async () => {}
   private logFailureShown = false
+  private reported = new Set<string>()
 
   constructor(private d: TelemetryDeps, opts: { maxBytes?: number; minMs?: number } = {}) {
     this.metrics = new Metrics(d.now())
@@ -128,6 +129,7 @@ export class Telemetry {
     try {
       const m = this.agent(e.agentId)
       this.metrics.turn(m, e.durationMs, e.usage)
+      if (this.reported.has(m.id)) this.agentRec(m)
       this.rec('turn', {
         agentId: m.id, role: m.role, instance: m.instance, worktree: m.worktree, turnId: e.turnId, ms: e.durationMs, reason: e.reason,
         input: e.usage?.input_tokens ?? 0, output: e.usage?.output_tokens ?? 0, cacheRead: e.usage?.cache_read_input_tokens ?? 0, cacheWrite: e.usage?.cache_creation_input_tokens ?? 0,
@@ -151,11 +153,17 @@ export class Telemetry {
       const m = this.agent(agentId)
       this.finish(agentId, status)
       m.status = status
-      const { turnMs, ...rest } = m
-      this.rec('agent', { ...rest, turnMeanMs: Math.round(this.metrics.turnMeanMs(m)), costIsEstimate: true, costUsd: m.costUsd ?? null })
+      this.reported.add(m.id)
+      this.agentRec(m)
       if (status === 'failed') this.error('agent-failed', agentId, 'agent run failed')
       else if (status === 'stopped') this.error('agent-stopped', agentId, 'agent was stopped')
     } catch {}
+  }
+
+  // An agent's last turn can land just after its report: the record is written again then, the later one wins.
+  private agentRec(m: ReturnType<Telemetry['agent']>): void {
+    const { turnMs, ...rest } = m
+    this.rec('agent', { ...rest, turnMeanMs: Math.round(this.metrics.turnMeanMs(m)), costIsEstimate: true, costUsd: m.costUsd ?? null })
   }
 
   apiError(agentId: string | undefined, error: unknown): void {

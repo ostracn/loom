@@ -117,3 +117,19 @@ test('a failed edit of an unversioned file leaves no claim', async () => {
   await edit(s, 'a1', big, 'x', { fail: true })
   expect(s.g.claims.list()).toEqual([])
 })
+
+test('a claim is keyed by the worktree that holds the file, not the editing agent cwd', async () => {
+  const s = sim([agent('a1', 'builder', X), agent('a2', 'tester', Y)])
+  const B = f(Y, 'src/b.ts')
+  s.fs.set(B, 'one')
+  expect((await edit(s, 'a1', B, 'two')).denied).toBe(undefined)
+  expect((await edit(s, 'a2', B, 'three')).denied).toContain('builder#1')
+  expect(s.events.find(x => x.type === 'claim').worktree).toBe(Y)
+})
+
+test('a report followed by the last turn rewrites the agent record with the turn counted', async () => {
+  const s = sim([agent('a1', 'builder')])
+  s.g.tel.report('a1', 'completed')
+  s.g.tel.turn({ agentId: 'a1', durationMs: 10, reason: 'answer', usage: { input_tokens: 3, output_tokens: 4 } })
+  expect(s.g.tel.metrics.agents.get('a1')!.turns).toBe(1)
+})
