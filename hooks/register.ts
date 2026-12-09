@@ -171,7 +171,7 @@ async function fork($: any, id: string | undefined, e: any) {
     r = first.x
     if (first.why) {
       // A teammate cannot fork under itself: let the host own the child at top level and keep the loom tree link ourselves.
-      if (!id || !me.isLoom) return { deny: `loom: could not fork: ${first.why}` }
+      if (!id || !me.isLoom || !/teammate/i.test(first.why)) return { deny: `loom: could not fork: ${first.why}` }
       const type = 'loom:' + me.role
       const again = await spawn(undefined, type, withRules(task, type, digest))
       if (again.why) return { deny: `loom: could not fork: ${first.why}; retry without a parent: ${again.why}` }
