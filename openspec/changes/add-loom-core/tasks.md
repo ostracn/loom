@@ -6,26 +6,26 @@
 
 ## 1. Mod scaffold
 
-- [ ] 1.1 Create the plugin manifest, `hooks/hooks.json`, `hooks/register.ts` and the `$.state` type contract, and verify `claude plugin validate` and `tsc -p` pass
-- [ ] 1.2 Add `.loom/` to the project's `.git/info/exclude` at `session.start` and `.playwright-cli/` to `.gitignore`, and verify with a test that the exclude entry is written once
+- [x] 1.1 Create the plugin manifest, `hooks/hooks.json`, `hooks/register.ts` and the `$.state` type contract, and verify `claude plugin validate` and `tsc -p` pass
+- [x] 1.2 Add `.loom/` to the project's `.git/info/exclude` at `session.start` and `.playwright-cli/` to `.gitignore`, and verify with a test that the exclude entry is written once
 
 ## 2. Edit claims
 
-- [ ] 2.1 Implement claim-on-first-write and claim enforcement in the gate with compare-and-set, and verify with tests for the "Claim on first write", "Claims are enforced" and "Claims are scoped to a worktree" scenarios
-- [ ] 2.2 Add the `loom_release` tool and idle release on `$.clock`, and verify with tests for explicit release, releasing someone else's claim and idle expiry
-- [ ] 2.3 Release all claims on `agent.report`, deny when the check throws, and include the main conversation, and verify with tests for each scenario
-- [ ] 2.4 Race test: several simulated agents claim one file at once, and verify exactly one wins every time
+- [x] 2.1 Implement claim-on-first-write and claim enforcement in the gate with compare-and-set, and verify with tests for the "Claim on first write", "Claims are enforced" and "Claims are scoped to a worktree" scenarios
+- [x] 2.2 Add the `loom_release` tool and idle release on `$.clock`, and verify with tests for explicit release, releasing someone else's claim and idle expiry
+- [x] 2.3 Release all claims on `agent.report`, deny when the check throws, and include the main conversation, and verify with tests for each scenario
+- [x] 2.4 Race test: several simulated agents claim one file at once, and verify exactly one wins every time
 
 ## 3. File versions
 
-- [ ] 3.1 Record read versions and bump versions on successful writes only, and verify with tests for successful and failed edits
-- [ ] 3.2 Deny stale edits with the diff and detect outside changes by hash, and verify with tests for both scenarios, including a Bash-made change
-- [ ] 3.3 Queue and batch worktree change notices and deliver them per the spike's chosen channel, and verify with a test that peers on another worktree receive nothing
+- [x] 3.1 Record read versions and bump versions on successful writes only, and verify with tests for successful and failed edits
+- [x] 3.2 Deny stale edits with the diff and detect outside changes by hash, and verify with tests for both scenarios, including a Bash-made change
+- [x] 3.3 Queue and batch worktree change notices and deliver them per the spike's chosen channel, and verify with a test that peers on another worktree receive nothing
 
 ## 4. Messaging
 
-- [ ] 4.1 Add announce, direct and role-addressed send tools with per-recipient delivery results, and verify with tests for each scenario in agent-messaging
-- [ ] 4.2 Attribute messages from the engine's agent identity only, and verify with a spoofed-name test
+- [x] 4.1 Add announce, direct and role-addressed send tools with per-recipient delivery results, and verify with tests for each scenario in agent-messaging
+- [x] 4.2 Attribute messages from the engine's agent identity only, and verify with a spoofed-name test
 
 ## 5. Roster
 
