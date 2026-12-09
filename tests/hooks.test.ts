@@ -86,6 +86,27 @@ test('a peer message to the main conversation shows in the Mailbox and still rea
   await ui.unmount()
 })
 
+test('host protocol JSON from a peer stays out of the Mailbox, other texts stay in', async ($, on) => {
+  boot(on)
+  on('session.receive', (_: any, e: any) => ({ text: e.text }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  await $.session.start({ cwd: '/wt/h', surface: 'terminal', isInteractive: true })
+  const recv = $.session.receive as any
+  const idle = '{"type":"idle_notification","from":"agent-b","result":"IDLE-REPORT"}'
+  const r: any = await recv({ origin: { kind: 'peer' }, text: idle })
+  expect(r.text).toBe(idle)
+  await recv({ origin: { kind: 'peer' }, text: 'PLAIN-TEXT' })
+  await recv({ origin: { kind: 'peer' }, text: '[1,2]' })
+  await recv({ origin: { kind: 'peer' }, text: '{"a":"NOTYPE"}' })
+  await recv({ origin: { kind: 'peer' }, text: '{"type":5,"b":"NUMTYPE"}' })
+  const ui = await $.ui.mount(PANE as any)
+  await ui.press({ key: 'mailbox' })
+  const mail = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).join('\n')
+  expect(mail).not.toContain('IDLE-REPORT')
+  for (const s of ['PLAIN-TEXT', '[1,2]', 'NOTYPE', 'NUMTYPE']) expect(mail).toContain(s)
+  await ui.unmount()
+})
+
 test('a closed log part whose write fails stays buffered and is retried on the next flush', async () => {
   const files = new Map<string, string>()
   let fail = true

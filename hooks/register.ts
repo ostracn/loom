@@ -254,10 +254,19 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  const isProtocol = (t: unknown) => {
+    try {
+      const j = JSON.parse(String(t))
+      return !!j && typeof j === 'object' && typeof j.type === 'string'
+    } catch {
+      return false
+    }
+  }
+
   // A message from a peer to the main conversation: shown in the Mailbox, and still delivered to main.
   on('session.receive', async ($: any, e: any, next: any) => {
     try {
-      if (e.agentId === undefined && e.origin?.kind === 'peer' && e.origin.plugin !== 'loom') {
+      if (e.agentId === undefined && e.origin?.kind === 'peer' && e.origin.plugin !== 'loom' && !isProtocol(e.text)) {
         const from = String(e.origin.teammate ?? e.origin.plugin ?? 'peer')
         gate.mailbox.add({ at: Date.now(), kind: 'direct', fromId: from, from, text: String(e.text), to: [MAIN] })
       }
