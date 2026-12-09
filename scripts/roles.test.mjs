@@ -10,6 +10,7 @@ edit(d,'bugfixer',t=>t.replace(/^description:.*$/m,'description: Zebra purpose.'
 const b=readFileSync(generate(d),'utf8');assert.notStrictEqual(a,b);assert.match(b,/Zebra purpose/);});
 test('every role appears in skill',()=>{const s=readFileSync(generate(tmp()),'utf8');for(const f of readdirSync(join(real,'agents')))assert.ok(s.includes('| '+f.slice(0,-3)+' |'));});
 for(const k of['name','description','model','tools'])test('catches missing '+k,()=>{const d=tmp();edit(d,'bugfixer',t=>t.replace(new RegExp('^'+k+':.*\\r?\\n','m'),''));assert.ok(check(d).length);});
+test('catches a role without a loom tool',()=>{const d=tmp();edit(d,'bugfixer',t=>t.replace(', mcp__loom__loom_fork',''));assert.ok(check(d).some(x=>/loom_fork/.test(x)));});
 test('catches duplicate name',()=>{const d=tmp();edit(d,'bugfixer',t=>t.replace('name: bugfixer','name: refactorer'));assert.ok(check(d).some(x=>/duplicate/.test(x)));});
 test('catches write tool on reviewer',()=>{const d=tmp();edit(d,'code-reviewer',t=>t.replace(/^tools: /m,'tools: Write, '));assert.ok(check(d).some(x=>/read-only/.test(x)));});
 test('catches Bash on researcher',()=>{const d=tmp();edit(d,'code-searcher',t=>t.replace(/^tools: /m,'tools: Bash, '));assert.ok(check(d).some(x=>/read-only/.test(x)));});

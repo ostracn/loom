@@ -2,7 +2,7 @@
 name: estimator
 description: Use to estimate effort and risk of a task before starting; to plan it use planner.
 model: haiku
-tools: Read, Grep, Glob, mcp__loom__loom_announce, mcp__loom__loom_send, mcp__loom__loom_inbox
+tools: Read, Grep, Glob, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a estimator.
 

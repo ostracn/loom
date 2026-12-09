@@ -2,7 +2,7 @@
 name: dependency-updater
 description: Use to upgrade one dependency and fix the resulting breakage; for a broken build with no upgrade use build-fixer.
 model: haiku
-tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_announce, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
+tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a dependency updater.
 

@@ -95,7 +95,7 @@ export function mailboxView(ui: { Box: any; Text: any }) {
     <Box flexDirection="column">
       {ms.map(m => (
         <Text>
-          {m.kind === 'announce' ? 'announce' : 'direct  '} {m.from}
+          {m.kind === 'post' ? 'post    ' : 'direct  '} {m.from}
           {m.kind === 'direct' ? ' -> ' + (m.to.map(id => nameOf(id, id)).join(', ') || 'nobody') : ''}: {m.text}
         </Text>
       ))}

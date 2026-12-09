@@ -1,7 +1,7 @@
 import { MAIN, type AgentRegistry, type Entry } from './registry'
 import { resolvePath } from './paths'
 
-export type Message = { id: number; at: number; kind: 'announce' | 'direct'; fromId: string; from: string; text: string; to: string[] }
+export type Message = { id: number; at: number; kind: 'post' | 'direct'; fromId: string; from: string; text: string; to: string[] }
 export type Delivery = { to: string; id: string; isDelivered: boolean; reason?: string }
 export type SendFn = (agentId: string, text: string) => Promise<{ isDelivered: boolean; reason?: string }>
 export type Target = { agent?: string; role?: string; worktree?: string }
@@ -47,15 +47,15 @@ export function resolveTargets(reg: AgentRegistry, sender: Entry, t: Target): { 
 export type SendDeps = { reg: AgentRegistry; box: Mailbox; send: SendFn; now: () => number }
 
 // Attribution is the registry's entry for the engine's agentId; nothing in `text` or the tool input can change it.
-export async function sendMessage(d: SendDeps, sender: Entry, kind: 'announce' | 'direct', t: Target, text: string) {
+export async function sendMessage(d: SendDeps, sender: Entry, kind: 'post' | 'direct', t: Target, text: string, body?: (to: Entry) => string) {
   const { hits, misses } = resolveTargets(d.reg, sender, t)
-  const body = `[loom ${kind} from ${sender.instance}] ${text}`
+  const header = `[loom ${kind} from ${sender.instance}] ${text}`
   const results: Delivery[] = [...misses]
   await Promise.all(
     hits.map(async e => {
       if (e.id === MAIN) return void results.push({ to: e.instance, id: e.id, isDelivered: true })
       try {
-        const r = await d.send(e.id, body)
+        const r = await d.send(e.id, body ? body(e) : header)
         results.push({ to: e.instance, id: e.id, isDelivered: r.isDelivered, reason: r.isDelivered ? undefined : r.reason ?? 'refused' })
       } catch (err) {
         results.push({ to: e.instance, id: e.id, isDelivered: false, reason: String(err) })

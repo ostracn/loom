@@ -4,7 +4,8 @@ A Claude Code mod for a roster of 64 specialized subagents that work together.
 
 - **Enforced edit claims:** an agent claims each file it writes, per worktree. Other agents cannot edit a claimed file until the claim is released, and the denial names the holder.
 - **Tracked file state:** every finished write bumps the file's version and is broadcast with its diff to agents on the same worktree. An edit based on a stale read is blocked until the agent re-reads.
-- **Shared discussion:** findings, questions and replies reach every agent in the swarm, across worktrees (`loom_announce`, `loom_send`, `loom_inbox`; `loom_release` frees a claim early).
+- **Shared hive:** every loom agent reads a digest of the repository's hive in its prompt, posts its plan before its first tool (other tools are refused until then), and exchanges plans, ideas, findings, questions, replies and decisions with every live peer across worktrees (`loom_post`, `loom_hive`). The hive is kept in `<main worktree>/.loom/hive.jsonl` (newest 500 entries). `loom_fork` hands side work to a child agent; `loom_send` and `loom_inbox` message one agent; `loom_release` frees a claim early.
+- **Metrics:** spawn-to-first-tool, turn and tool p50/p95, post-to-reply latency, cost per agent, changed file and post, and cache hit rate are in the pane's data and the session record.
 
 ## Install
 

@@ -2,7 +2,7 @@
 name: integration-tester
 description: Use to test two or more modules or layers together with real collaborators; for one module use unit-tester, for the full running app use e2e-tester.
 model: haiku
-tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_announce, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
+tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a integration tester.
 

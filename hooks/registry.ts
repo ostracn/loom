@@ -2,8 +2,8 @@ import { norm } from './paths'
 import type { Who } from './claims'
 
 export type Cost = { usd: number; hasUnknownPrice?: true }
-export type AgentLite = { id: string; type: string; status: string; cwd?: string; root?: string; startTime?: number; model?: string; cost?: Cost }
-export type Entry = Who & { worktree: string; cwd: string; status: string; isLive: boolean; startTime: number }
+export type AgentLite = { id: string; type: string; status: string; cwd?: string; root?: string; startTime?: number; model?: string; cost?: Cost; parentId?: string; loom?: boolean }
+export type Entry = Who & { worktree: string; cwd: string; status: string; isLive: boolean; startTime: number; isLoom: boolean; parentId?: string }
 
 export const MAIN = 'main'
 const ENDED = new Set(['completed', 'failed', 'killed', 'stopped'])
@@ -24,7 +24,11 @@ export class AgentRegistry {
   setMain(cwd: string, now = 0, root?: string): void {
     this.mainCwd = norm(cwd)
     this.mainRoot = root ?? this.mainCwd
-    this.m.set(MAIN, { id: MAIN, role: 'main', instance: 'main', worktree: this.mainRoot, cwd: this.mainCwd, status: 'running', isLive: true, startTime: now })
+    this.m.set(MAIN, { id: MAIN, role: 'main', instance: 'main', worktree: this.mainRoot, cwd: this.mainCwd, status: 'running', isLive: true, startTime: now, isLoom: false })
+  }
+
+  knows(agentId: string): boolean {
+    return this.m.has(agentId)
   }
 
   needsRefresh(agentId: string | undefined, now: number): boolean {
@@ -38,9 +42,11 @@ export class AgentRegistry {
       const k = (this.n.get(role) ?? 0) + 1
       this.n.set(role, k)
       const cwd = a.cwd ? norm(a.cwd) : this.mainCwd
-      e = { id: a.id, role, instance: `${role}#${k}`, worktree: a.root ?? (a.cwd ? cwd : this.mainRoot), cwd, status: a.status, isLive: true, startTime: a.startTime ?? now }
+      e = { id: a.id, role, instance: `${role}#${k}`, worktree: a.root ?? (a.cwd ? cwd : this.mainRoot), cwd, status: a.status, isLive: true, startTime: a.startTime ?? now, isLoom: false }
       this.m.set(a.id, e)
     }
+    if (a.loom === true || a.type.startsWith('loom:')) e.isLoom = true
+    if (a.parentId) e.parentId = a.parentId
     if (a.cwd) e.cwd = norm(a.cwd)
     if (a.root) e.worktree = a.root
     else if (a.cwd) e.worktree = e.cwd
@@ -74,7 +80,7 @@ export class AgentRegistry {
     if (!e) {
       const k = (this.n.get('agent') ?? 0) + 1
       this.n.set('agent', k)
-      this.m.set(id, (e = { id, role: 'agent', instance: `agent#${k}`, worktree: this.mainRoot, cwd: this.mainCwd, status: 'running', isLive: true, startTime: 0 }))
+      this.m.set(id, (e = { id, role: 'agent', instance: `agent#${k}`, worktree: this.mainRoot, cwd: this.mainCwd, status: 'running', isLive: true, startTime: 0, isLoom: false }))
     }
     return e
   }
