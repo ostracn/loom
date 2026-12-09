@@ -1,7 +1,8 @@
 import { Bus } from './bus'
-import { ClaimTable, denyText, type Who } from './claims'
+import { ClaimTable, type Who } from './claims'
 import { Hive, KINDS, type Kind, type Post } from './hive'
 import { Mailbox, sendMessage, type SendFn, type Target } from './messaging'
+import { planFrom } from './rules'
 import { NoticeQueue } from './notices'
 import { resolvePath } from './paths'
 import { AgentRegistry, MAIN, type AgentLite, type Entry } from './registry'
@@ -32,6 +33,7 @@ const msg = (err: unknown) => (err instanceof Error ? err.message : String(err))
 export class Gate {
   readonly bus = new Bus()
   readonly claims = new ClaimTable()
+  private readonly shared = new Set<string>()
   readonly versions = new VersionTable()
   readonly registry = new AgentRegistry()
   readonly notices = new NoticeQueue()
@@ -108,6 +110,28 @@ export class Gate {
     this.tel.spawned(!!a.parentId && a.parentId !== MAIN)
   }
 
+  // Posts a spawned loom agent's plan for it, so the gate never has to refuse it. Once per agent; a failure leaves the gate as the fallback.
+  async autoPlan(id: string, description: string | undefined, prompt: string): Promise<string | undefined> {
+    if (!this.registry.get(id).isLoom || this.hive.planned.has(id)) return undefined
+    try {
+      const { text, files } = planFrom(description, prompt)
+      const r = await this.post(id, { kind: 'plan', text, files }, async () => ({ isDelivered: true }))
+      return r.ok ? r.post.id : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  // Main wrote a contract test before any loom agent is live: post its path as a decision so the digest carries it.
+  async contract(e: CallInput, r: After): Promise<void> {
+    const raw = e.file_path
+    if (e.agentId !== undefined || !WRITE_TOOLS.has(e.tool) || typeof raw !== 'string' || r.deny !== undefined || r.isError === true) return
+    if (!/(^|[\\/])tests?[\\/]contract[^\\/]*$|\.contract\.test\.[^\\/]+$/.test(raw) || this.registry.live().some(x => x.id !== MAIN && x.isLoom)) return
+    try {
+      await this.post(undefined, { kind: 'decision', text: `Shared interface: ${raw}. Keep it green; do not change it.`, files: [raw] }, async () => ({ isDelivered: true }))
+    } catch {}
+  }
+
   // The claim and version key use the worktree that holds the file, which is not the agent's own when it edits across worktrees.
   private async target(e: CallInput) {
     const entry = this.registry.get(e.agentId)
@@ -131,15 +155,18 @@ export class Gate {
     if (!isWrite) return { pending: { ...t, isNew: false, before: 0 } }
     const now = this.io.now()
     const got = this.claims.acquire(t.worktree, t.path, who(t.entry), now)
-    if (!got.ok) return this.deny('claim', t.entry, t.path, denyText(got.claim, now))
+    const isNew = got.ok && got.isNew
+    if (!got.ok) this.noteShared(t.entry, got.claim, t.path, t.key)
     const undo = () => {
-      if (got.isNew) this.claims.release(t.worktree, t.path, who(t.entry))
+      if (isNew) this.claims.release(t.worktree, t.path, who(t.entry))
     }
     try {
       let text: string | null = null
       let unversioned = false
+      // The holder's write may be in flight: its half-done text is not an outside change, so a shared write skips the read.
+      const inFlight = !got.ok && this.versions.has(t.key)
       try {
-        text = await this.io.read(t.path)
+        if (!inFlight) text = await this.io.read(t.path)
       } catch (err) {
         if (!(err instanceof Unversioned)) throw err
         unversioned = true
@@ -147,10 +174,16 @@ export class Gate {
       }
       let before = 0
       if (!unversioned) {
-        const { entry: ver, isOutside } = this.versions.observe(t.key, text)
-        if (isOutside) this.bus.emit({ type: 'outside-change', worktree: t.worktree, path: t.path, version: ver.version })
+        let verNo = this.versions.version(t.key)
+        if (!inFlight) {
+          const { entry: ver, isOutside } = this.versions.observe(t.key, text)
+          verNo = ver.version
+          if (isOutside) this.bus.emit({ type: 'outside-change', worktree: t.worktree, path: t.path, version: verNo })
+        }
         const stale = this.versions.checkStale(t.entry.id, t.key)
-        if (stale) {
+        if (stale && e.tool !== 'Write') {
+          this.notices.queueText([t.entry.id], `loom notice: ${t.path} changed since you read it (v${stale.seen} -> v${stale.current}, by ${stale.lastWriter}); your edit went through on its anchor.`)
+        } else if (stale) {
           undo()
           return this.deny(
             'stale',
@@ -159,15 +192,24 @@ export class Gate {
             `loom: ${t.path} changed since you read it: you saw v${stale.seen}, it is now v${stale.current} (last change by ${stale.lastWriter}). Changes v${stale.seen} to v${stale.current}:\n${stale.diff}\nRead the file again before editing it.`,
           )
         }
-        before = ver.version
+        before = verNo
       }
-      if (got.isNew) this.bus.emit({ type: 'claim', worktree: t.worktree, path: t.path, agentId: t.entry.id, instance: t.entry.instance })
-      return { pending: { ...t, isNew: got.isNew, before, unversioned } }
+      if (isNew) this.bus.emit({ type: 'claim', worktree: t.worktree, path: t.path, agentId: t.entry.id, instance: t.entry.instance })
+      return { pending: { ...t, isNew, before, unversioned } }
     } catch (err) {
       undo()
       this.bus.emit({ type: 'error', where: 'gate.before', message: msg(err) })
       return this.deny('check', t.entry, t.path, `loom could not verify the claim on ${t.path} (${msg(err)}); the edit is refused.`)
     }
+  }
+
+  // Claims are advisory: a second writer proceeds, and each side hears of the other once per file.
+  private noteShared(writer: Entry, holder: { holderId: string; instance: string }, path: string, key: string): void {
+    const k = writer.id + '|' + key
+    if (this.shared.has(k)) return
+    this.shared.add(k)
+    this.notices.queueText([writer.id], `loom notice: ${holder.instance} also edits ${path}; re-read it before each edit.`)
+    this.notices.queueText([holder.holderId], `loom notice: ${writer.instance} is also editing ${path}`)
   }
 
   private deny(kind: 'claim' | 'stale' | 'release' | 'check' | 'plan', e: Entry, path: string, reason: string): { deny: string } {
@@ -282,8 +324,16 @@ export class Gate {
     return r
   }
 
-  // A hive post: stored, saved, sent to every other live agent (any worktree). A reply is marked for the author of the post it answers.
-  // Main gets decisions, questions and replies to its own posts as a notice on its next tool result; the Mailbox shows every post.
+  // A post that wakes nobody: a notice on each other live teammate's next tool result (any worktree), and a Mailbox record.
+  private notify(sender: Entry, line: string, body: (to: Entry) => string) {
+    const peers = this.registry.live().filter(x => x.id !== sender.id && x.id !== MAIN)
+    for (const x of peers) this.notices.queueText([x.id], body(x))
+    this.mailbox.add({ at: this.io.now(), kind: 'post', fromId: sender.id, from: sender.instance, text: line, to: [...peers.map(x => x.id), ...(sender.id === MAIN ? [] : [MAIN])] })
+    return { text: `Queued as a notice for ${peers.length}: ${peers.map(x => x.instance).join(', ') || 'nobody'}.` }
+  }
+
+  // A hive post: stored, saved. Only a question is sent (wakes its recipients); every other kind rides on peers' next tool result.
+  // A reply is marked for the author of the post it answers. Main gets decisions, questions and replies to its own posts as a notice.
   async post(senderId: string | undefined, a: { kind: string; text: string; re?: string | number; files?: string[] }, send: SendFn): Promise<{ ok: true; text: string; post: Post } | { ok: false; reason: string }> {
     const sender = this.registry.get(senderId)
     const kind = a.kind as Kind
@@ -310,12 +360,11 @@ export class Gate {
       replyMs = Math.max(0, now - parent.at)
     }
     const label = (to: Entry) => (re === undefined ? kind : to.id === authorId ? `reply to your post #${re}` : `reply to #${re}`)
-    const body = (to: Entry) => `[loom hive #${p.id} ${label(to)} from ${sender.instance}] ${text}${files.length ? ` (files: ${files.join(', ')})` : ''}  reply: loom_post kind=reply re=${p.id}`
+    const wakes = kind === 'question'
+    const body = (to: Entry) => `[loom hive #${p.id} ${label(to)} from ${sender.instance}] ${text}${files.length ? ` (files: ${files.join(', ')})` : ''}${wakes ? `  reply: loom_post kind=reply re=${p.id}` : ''}`
     this.bus.emit({ type: 'post', postId: p.id, kind, fromId: sender.id, role: sender.role, re, files: files.length, replyMs })
-    const [r] = await Promise.all([
-      this.message(senderId, 'post', {}, `#${p.id} ${kind}${re !== undefined ? ` re #${re}` : ''}: ${text}`, send, body),
-      this.saveHive(),
-    ])
+    const line = `#${p.id} ${kind}${re !== undefined ? ` re #${re}` : ''}: ${text}`
+    const [r] = await Promise.all([wakes ? this.message(senderId, 'post', {}, line, send, body) : this.notify(sender, line, body), this.saveHive()])
     if (sender.id !== MAIN && (kind === 'decision' || kind === 'question' || (authorId === MAIN && re !== undefined))) this.notices.queueText([MAIN], body(this.registry.get(MAIN)))
     return { ok: true, text: `Posted #${p.id} (${kind}). ${r.text}`, post: p }
   }

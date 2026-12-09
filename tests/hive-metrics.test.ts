@@ -34,6 +34,13 @@ test('post-to-reply latency: a reply 4s after its plan records 4000, the first r
   expect(s.g.tel.metrics.agents.get('a1')!.posts).toBe(4)
 })
 
+test('turnsPerAgent averages subagent turns only; wakes start at zero', async () => {
+  const s = sim([agent('a1', 'builder'), agent('a2', 'tester')])
+  for (const id of ['a1', 'a1', 'a1', 'a2', undefined, undefined]) s.g.tel.turn({ agentId: id, durationMs: 10, reason: 'answer' })
+  const t = s.g.tel.summary()
+  expect([t.turnsPerAgent, t.wakes]).toEqual([2, 0])
+})
+
 test('cost per changed file, per post and per agent; cache hit rate; no text in the records', async () => {
   const s = sim([agent('a1', 'builder'), agent('a2', 'tester')])
   const recs = rows(s)

@@ -2,10 +2,10 @@
 
 A Claude Code mod for a roster of 64 specialized subagents that work together.
 
-- **Enforced edit claims:** an agent claims each file it writes, per worktree. Other agents cannot edit a claimed file until the claim is released, and the denial names the holder.
-- **Tracked file state:** every finished write bumps the file's version and is broadcast with its diff to agents on the same worktree. An edit based on a stale read is blocked until the agent re-reads.
-- **Shared hive:** every loom agent reads a digest of the repository's hive in its prompt, posts its plan before its first tool (other tools are refused until then), and exchanges plans, ideas, findings, questions, replies and decisions with every live peer across worktrees (`loom_post`, `loom_hive`). The hive is kept in `<main worktree>/.loom/hive/<session>.jsonl`, one file per session so concurrent sessions never overwrite each other, read as the union (newest 500 entries; post ids look like `k7f2-12`). `loom_fork` hands side work to a child agent; `loom_send` and `loom_inbox` message one agent; `loom_release` frees a claim early.
-- **Metrics:** spawn-to-first-tool, turn and tool p50/p95, post-to-reply latency, cost per agent, changed file and post, and cache hit rate are in the pane's data and the session record.
+- **Advisory edit claims:** an agent's first write to a file records it as the editor, per worktree. A second writer is not refused: both get a one-line notice, and the stale-read check still refuses a whole-file Write on a file that changed since it was read (an anchored Edit goes through with a notice).
+- **Tracked file state:** every finished write bumps the file's version and is broadcast with its diff to agents on the same worktree. A Write based on a stale read is blocked until the agent re-reads; an Edit is let through, since its exact anchor protects a peer's change, and the writer gets a notice.
+- **Shared hive:** agents read a digest of the repository's hive, post a plan before their first tool, and exchange plans, findings, questions and decisions with live peers across worktrees. `loom_fork` hands side work to a child, `loom_send` and `loom_inbox` message one agent, `loom_release` frees a claim early.
+- **Metrics:** speed, cost, wakes and turns per agent, in the pane and the session record.
 
 ## Install
 
@@ -30,7 +30,13 @@ From a marketplace (this repo carries `.claude-plugin/marketplace.json`):
 
 ## Hive
 
-Agents read the hive digest in their prompt and post a plan before any tool. Replies thread under the post they answer. Entries live in `.loom/hive/<session>.jsonl`, one file per session.
+Posts are stored in `<main worktree>/.loom/hive/<session>.jsonl`, one file per session so concurrent sessions never overwrite each other, read as the union (newest 500 entries; ids look like `k7f2-12`). Replies thread under the post they answer.
+
+Only a direct message (`loom_send`) or a post of kind `question` wakes its recipient. Every other post reaches peers as a notice on their next tool result, so agents do not spend turns acknowledging each other.
+
+## Contract first
+
+Loom adds a short note to the main session's prompt: before spawning loom agents whose work connects, write the shared interface yourself as a small contract test, then spawn them all in one message and run them in the foreground when you need every result. A successful main-session write to `test/contract*` or `*.contract.test.*` before any loom agent is live is posted to the hive as a decision, so the digest carries the path.
 
 ## loom_fork
 
@@ -42,7 +48,7 @@ Tabs: 1 Swarm, 2 Hive, 3 Metrics, 4 Errors. `ctrl+x` then `Tab` focuses it.
 
 ## Metrics
 
-Measured: spawn to first tool, turn and tool p50/p95, post to first reply, cost per agent, per changed file and per post, cache hit rate. Measured numbers are in `openspec/changes/add-loom-hive/e2e-report.md`.
+Speed (spawn to first tool, turn and tool p50/p95, post to first reply), cost (per agent, changed file and post, cache hit rate) and work (turns, wakes, turns per agent). Measured numbers are in `openspec/changes/archive/2026-12-09-add-loom-hive/e2e-report.md`.
 
 ## Known limits
 

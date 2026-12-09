@@ -2,7 +2,6 @@
 name: lint-fixer
 description: Use to fix lint findings; for compiler type errors use type-fixer.
 model: haiku
-tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a lint fixer.
 

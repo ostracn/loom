@@ -19,6 +19,26 @@ test('the block is short and covers the rules', () => {
   for (const w of ['claims', 'loom_release', 'loom_send', 'read the file again', 'loom notice', 'loom_post', 'loom_hive', 'loom_fork', 'loom_inbox']) expect(RULES.toLowerCase()).toContain(w.toLowerCase())
 })
 
+import { planFrom } from '../hooks/rules'
+
+test('planFrom: description plus the task head before the rules, files parsed, capped, urls and versions ignored', () => {
+  const long = 'x '.repeat(300)
+  const p = planFrom('fix math', withRules('Edit  src/math.js and ./tests/math.test.js,\nsee https://a.com/b/c v1.2 e.g. done. ' + long, 'loom:builder', 'DIGEST'))
+  expect(p.text.startsWith('fix math: Edit src/math.js and ./tests/math.test.js, see')).toBe(true)
+  expect(p.text).not.toContain('Loom rules')
+  expect(p.text.length).toBeLessThan(270)
+  expect(p.files).toEqual(['src/math.js', 'tests/math.test.js'])
+  expect(planFrom(undefined, Array.from({ length: 15 }, (_, i) => 'a/f' + i + '.ts').join(' ')).files.length).toBe(10)
+  expect(planFrom('', '').text).toBe('task')
+})
+
+test('rules: no reply-before-editing, no acknowledgement; wake rule stated', () => {
+  expect(RULES).not.toContain('reply to that plan')
+  expect(RULES).toContain('already posted to the hive as your plan')
+  expect(RULES).toContain('never to agree or acknowledge')
+  expect(RULES).toContain('loom_send or kind=question')
+})
+
 test('spawn hook: rules reach a loom role prompt, not a general one', async ($, on) => {
   const seen: string[] = []
   on('ui.log', () => ({ value: undefined }))

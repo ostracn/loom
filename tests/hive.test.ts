@@ -30,6 +30,32 @@ test('plan before tools: a loom agent is refused until it posts a plan, loom too
   expect(s.events.some(e => e.type === 'deny' && e.kind === 'plan')).toBe(true)
 })
 
+test('autoPlan posts once per agent with parsed files, wakes nobody, and lifts the plan gate', async () => {
+  const s = sim([agent('a1', 'builder'), agent('a2', 'tester')], { plan: true })
+  const id = await s.g.autoPlan('a1', 'add sub', 'Edit src/math.js to add sub()')
+  expect(id).toBe('anon-1')
+  expect(s.g.hive.posts[0]).toMatchObject({ kind: 'plan', from: 'builder#1', files: ['src/math.js'], text: 'add sub: Edit src/math.js to add sub()' })
+  expect(s.g.hive.planned.has('a1')).toBe(true)
+  expect(await s.g.autoPlan('a1', 'add sub', 'again')).toBeUndefined()
+  expect(s.g.hive.posts.length).toBe(1)
+  expect(s.g.deliver('a2')[0]).toContain('plan from builder#1')
+  expect(s.events.some(e => e.type === 'message')).toBe(false)
+  expect((await call(s, { tool: 'Read', agentId: 'a1', file_path: f(X, 'a.ts') })).denied).toBe(undefined)
+  expect((await call(s, { tool: 'Read', agentId: 'a2', file_path: f(X, 'a.ts') })).denied).toContain('post your plan first')
+  await s.g.noteSpawn({ id: 'g1', type: 'general-purpose', status: 'running', cwd: X })
+  expect(await s.g.autoPlan('g1', 'x', 'y')).toBeUndefined()
+})
+
+test('a fork child of a loom agent is planned for once, as the fork_ tool does after noteSpawn', async () => {
+  const s = sim([agent('a1', 'builder')], { plan: true })
+  await s.g.noteSpawn({ id: 'c1', type: 'fork', status: 'running', cwd: X, parentId: 'a1', loom: true })
+  expect(await s.g.autoPlan('c1', 'fork', 'check docs/a.md')).toBeDefined()
+  expect(await s.g.autoPlan('c1', 'fork', 'check docs/a.md')).toBeUndefined()
+  expect(s.g.hive.posts.filter(p => p.from === s.g.registry.get('c1').instance).length).toBe(1)
+  expect(s.g.hive.posts[0]!.files).toEqual(['docs/a.md'])
+  expect((await call(s, { tool: 'Read', agentId: 'c1', file_path: f(X, 'a.ts') })).denied).toBe(undefined)
+})
+
 test('a fork child of a loom agent is a loom agent: it is refused until it posts a plan', async () => {
   const s = sim([agent('a1', 'builder')], { plan: true })
   await s.g.noteSpawn({ id: 'c1', type: 'fork', status: 'running', cwd: X, parentId: 'a1', loom: true })
@@ -40,28 +66,69 @@ test('a fork child of a loom agent is a loom agent: it is refused until it posts
   expect(s.g.registry.get('c1').isLoom).toBe(true)
 })
 
-test('a post reaches every other live agent in any worktree, with its id and how to reply', async () => {
+test('a plan post wakes nobody: a notice for every other live agent in any worktree, no send', async () => {
   const s = world()
   const m = sender()
   const r = await s.g.post('a1', { kind: 'plan', text: 'add sub()', files: ['src/math.js'] }, m.send)
-  expect(m.sent.map(x => x.to).sort()).toEqual(['a2', 'a3', 'a4'])
-  expect(m.sent[0]!.text).toContain('[loom hive #anon-1 plan from builder#1] add sub()')
-  expect(m.sent[0]!.text).toContain('src/math.js')
-  expect(m.sent[0]!.text).toContain('reply: loom_post kind=reply re=anon-1')
+  expect(m.sent).toEqual([])
+  for (const id of ['a2', 'a3', 'a4']) {
+    const n = s.g.deliver(id)
+    expect(n.length).toBe(1)
+    expect(n[0]).toContain('[loom hive #anon-1 plan from builder#1] add sub()')
+    expect(n[0]).toContain('src/math.js')
+    expect(n[0]).not.toContain('reply: loom_post')
+  }
+  expect(s.g.deliver('a1')).toEqual([])
+  expect(s.g.deliver(undefined)).toEqual([])
   expect(r.ok && r.text).toContain('Posted #anon-1')
   expect(s.g.hive.posts[0]).toMatchObject({ id: 'anon-1', from: 'builder#1', role: 'builder', kind: 'plan', files: ['src/math.js'] })
+  expect(s.g.mailbox.messages[0]!.to.sort()).toEqual(['a2', 'a3', 'a4', MAIN])
+  expect(s.events.some(e => e.type === 'message')).toBe(false)
 })
 
-test('a reply is marked for the author of the post it answers and threads under it', async () => {
+test('a question wakes: it is sent to every other live agent with how to reply', async () => {
+  const s = world()
+  const m = sender()
+  await s.g.post('a1', { kind: 'question', text: 'which node?' }, m.send)
+  expect(m.sent.map(x => x.to).sort()).toEqual(['a2', 'a3', 'a4'])
+  expect(m.sent[0]!.text).toContain('[loom hive #anon-1 question from builder#1] which node?')
+  expect(m.sent[0]!.text).toContain('reply: loom_post kind=reply re=anon-1')
+  expect(s.g.deliver('a2')).toEqual([])
+})
+
+test('every non-question kind is a notice, never a send', async () => {
+  const s = world()
+  const m = sender()
+  for (const kind of ['plan', 'idea', 'finding', 'decision']) await s.g.post('a1', { kind, text: kind + ' x' }, m.send)
+  await s.g.post('a2', { kind: 'reply', text: 'no', re: 'anon-1' }, m.send)
+  expect(m.sent).toEqual([])
+  expect(s.g.deliver('a3').length).toBe(5)
+})
+
+test('a reply is a notice marked for the author of the post it answers and threads under it', async () => {
   const s = world()
   const m = sender()
   await s.g.post('a1', { kind: 'plan', text: 'add sub()' }, m.send)
-  m.sent.length = 0
-  await s.g.post('a2', { kind: 'reply', text: 'agree', re: 'anon-1' }, m.send)
-  expect(m.sent.find(x => x.to === 'a1')!.text).toContain('reply to your post #anon-1 from tester#1')
-  expect(m.sent.find(x => x.to === 'a3')!.text).toContain('reply to #anon-1 from tester#1')
+  for (const id of ['a2', 'a3', 'a4']) s.g.deliver(id)
+  await s.g.post('a2', { kind: 'reply', text: 'object', re: 'anon-1' }, m.send)
+  expect(m.sent).toEqual([])
+  expect(s.g.deliver('a1')[0]).toContain('reply to your post #anon-1 from tester#1')
+  expect(s.g.deliver('a3')[0]).toContain('reply to #anon-1 from tester#1')
   expect(s.g.hive.posts[1]).toMatchObject({ kind: 'reply', re: 'anon-1' })
-  expect(s.g.hive.query({ query: 'agree' })[0]!.re).toBe('anon-1')
+  expect(s.g.hive.query({ query: 'object' })[0]!.re).toBe('anon-1')
+})
+
+test('wakes count sends to teammates only, not notices and not main', async () => {
+  const s = world()
+  const m = sender()
+  await s.g.post('a1', { kind: 'plan', text: 'p' }, m.send)
+  await s.g.post('a1', { kind: 'decision', text: 'd' }, m.send)
+  expect(s.g.tel.summary().wakes).toBe(0)
+  await s.g.post('a1', { kind: 'question', text: 'q' }, m.send)
+  expect(s.g.tel.summary().wakes).toBe(3)
+  await s.g.message('a2', 'direct', { agent: 'builder#1' }, 'hi', m.send)
+  await s.g.message('a2', 'direct', { agent: MAIN }, 'hi', m.send)
+  expect(s.g.tel.summary().wakes).toBe(4)
 })
 
 test('main gets decisions, questions and replies to its own posts as notices; the Mailbox shows every post', async () => {

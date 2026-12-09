@@ -1,5 +1,12 @@
 import { expect, test } from 'claude-code/testing'
 import { DIGEST_MARK } from '../hooks/hive'
+import { isTeammateRefusal } from '../hooks/register'
+
+test('isTeammateRefusal reads a thrown message and a deny string alike, and nothing else', () => {
+  expect(isTeammateRefusal(new Error('a teammate cannot spawn teammates').message)).toBe(true)
+  expect(isTeammateRefusal('Teammates cannot fork')).toBe(true)
+  for (const r of ['nesting depth exceeded', 'the host answered nothing', '']) expect(isTeammateRefusal(r)).toBe(false)
+})
 
 function boot($: any, on: any, extra: { spawns?: any[]; writes?: Map<string, string>; deny?: string; spawn?: (e: any) => any } = {}) {
   const spawns = extra.spawns ?? []
@@ -83,6 +90,18 @@ test('digest at spawn: a loom role prompt holds the hive decision, a general age
   expect(spawns[0].prompt).toContain('SPAWNTEST keep the API stable')
   expect(spawns[0].prompt).toContain('Loom rules')
   expect(spawns[1].prompt).toBe('do it')
+})
+
+test('spawn hook auto-plans a loom agent once, not a resume or a general agent; the first tool is not refused', async ($, on) => {
+  boot($, on, { spawn: () => ({ agentId: 'n1', model: 'm' }) })
+  on('tool.call', () => ({ result: {} }))
+  await $.session.start({ cwd: '/wt/f', surface: 'terminal', isInteractive: true })
+  await $.agent.spawn({ prompt: 'Fix src/a.ts', description: 'fix a', subagentType: 'loom:builder' } as any)
+  await $.agent.spawn({ prompt: 'Fix src/b.ts', subagentType: 'loom:builder', resume: true } as any)
+  const hive = txt(await call($, { tool: 'mcp__loom__loom_hive', agentId: 'p1' }))
+  expect(hive.match(/fix a: Fix src\/a\.ts/g)?.length).toBe(1)
+  expect(hive).not.toContain('src/b.ts')
+  expect((await call($, { tool: 'Grep', agentId: 'n1' })).deny).toBe(undefined)
 })
 
 test('plan refusal then allowed, through the real tool.call path; loom_hive reads by file', async ($, on) => {

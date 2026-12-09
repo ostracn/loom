@@ -35,7 +35,7 @@ test('agent metrics: tools, claims, denies, messages, cost', async () => {
   s.fs.set(f(X, 'a.ts'), 'x')
   await read(s, 'a2', f(X, 'a.ts'))
   await edit(s, 'a1', f(X, 'a.ts'), 'y')
-  await edit(s, 'a2', f(X, 'a.ts'), 'z')
+  await edit(s, 'a2', f(X, 'a.ts'), 'z', { tool: 'Write' })
   s.g.bus.emit({ type: 'tool', agentId: 'a1', tool: 'Edit', ms: 40, isError: false })
   s.g.bus.emit({ type: 'tool', agentId: 'a1', tool: 'Bash', ms: 60, isError: true })
   await s.g.message('a1', 'direct', { agent: 'a2' }, 'hi', async () => ({ isDelivered: true }))
@@ -43,7 +43,7 @@ test('agent metrics: tools, claims, denies, messages, cost', async () => {
   const a = s.g.tel.metrics.agents.get('a1')!
   const b = s.g.tel.metrics.agents.get('a2')!
   expect(a.claims).toBe(1)
-  expect(b.deniedClaim).toBe(1)
+  expect(b.deniedStale).toBe(1)
   expect(a.toolCalls).toEqual({ Edit: 1, Bash: 1 })
   expect([a.toolErrors, a.toolMs]).toEqual([1, 100])
   expect([a.sent, b.received]).toEqual([1, 1])
@@ -56,7 +56,7 @@ test('stale denials are counted per agent', async () => {
   await read(s, 'a2', f(X, 'a.ts'))
   await edit(s, 'a1', f(X, 'a.ts'), 'y')
   s.g.release('a1', f(X, 'a.ts'))
-  await edit(s, 'a2', f(X, 'a.ts'), 'z')
+  await edit(s, 'a2', f(X, 'a.ts'), 'z', { tool: 'Write' })
   expect(s.g.tel.metrics.agents.get('a2')!.deniedStale).toBe(1)
 })
 
@@ -113,8 +113,9 @@ test('records hold ids, counts and durations only: no prompt, output or file tex
   const L = logged(s)
   s.fs.set(f(X, 'a.ts'), SECRET[2]!)
   await read(s, 'a1', f(X, 'a.ts'))
+  await read(s, 'a2', f(X, 'a.ts'))
   await edit(s, 'a1', f(X, 'a.ts'), SECRET[2] + ' changed')
-  await edit(s, 'a2', f(X, 'a.ts'), SECRET[2] + ' denied')
+  await edit(s, 'a2', f(X, 'a.ts'), SECRET[2] + ' denied', { tool: 'Write' })
   await s.g.message('a1', 'post', {}, SECRET[0] + ' message text', async () => ({ isDelivered: true }))
   s.g.tel.turn({ agentId: 'a1', durationMs: 5, reason: 'answer', usage: usage(1, 1), answer: SECRET[1], prompt: SECRET[0] } as any)
   s.g.tel.turn({ agentId: 'a1', durationMs: 5, reason: 'refusal', refusal: { category: 'cat', explanation: SECRET[1] } } as any)
@@ -264,8 +265,9 @@ test('writer: a throwing sink and an unserialisable record never throw into the 
 test('main conversation has its own metrics row and counts in the session totals', async () => {
   const s = sim([agent('a1', 'builder')])
   s.fs.set(f(X, 'a.ts'), 'x')
+  await read(s, 'main', f(X, 'a.ts'))
   await edit(s, 'a1', f(X, 'a.ts'), 'y')
-  await edit(s, 'main', f(X, 'a.ts'), 'z')
+  await edit(s, 'main', f(X, 'a.ts'), 'z', { tool: 'Write' })
   s.g.tel.turn({ agentId: undefined, durationMs: 10, reason: 'end_turn', usage: { input_tokens: 7, output_tokens: 3 } })
   s.g.tel.session({ cost: { usd: 0.5 } })
   const m = s.g.tel.metrics.agents.get('main')!

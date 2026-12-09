@@ -2,6 +2,7 @@ import type { Register } from 'claude-code'
 import { gate } from './state'
 import { MAIN } from './registry'
 import { fault } from './fault'
+import { isAbs, norm, relTo } from './paths'
 import type { Post } from './hive'
 
 const PANE = 'loom'
@@ -12,6 +13,7 @@ type Tab = (typeof TABS)[number]
 const SHOWN = 50
 const CHAT = 10
 const WIDTH = 88
+let cols = WIDTH
 const BATCH_MS = 2000 // spawns this close together belong to one assistant message
 const REDRAW_MS = 250 // at most 4 redraws a second
 
@@ -57,7 +59,7 @@ export const colorOf = (instance: string) => {
   for (let i = 0; i < instance.length; i++) h = Math.imul(h ^ instance.charCodeAt(i), 16777619)
   return PALETTE[(h >>> 0) % PALETTE.length]!
 }
-export const KIND_COLORS: Record<string, string> = { plan: 'blue', idea: 'yellow', finding: 'green', question: 'magenta', reply: 'cyan', decision: 'redBright', dm: 'gray' }
+export const KIND_COLORS: Record<string, string> = { plan: 'cyan', idea: 'blue', finding: 'yellow', decision: 'green', question: 'magenta', reply: 'gray', dm: 'gray' }
 
 const GLYPH: Record<string, string> = { running: '●', pending: '●', waiting: '◐', idle: '○', completed: '✓', failed: '✗', killed: '✗', stopped: '✗' }
 const bucket = (e: { isLive: boolean; status: string }) => (!e.isLive ? 'done' : e.status === 'idle' || e.status === 'waiting' ? 'idle' : 'live')
@@ -121,11 +123,40 @@ const fromPosts = (): Conv[] => gate.hive.posts.map((p: Post) => ({ at: p.at, id
 const directs = (): Conv[] =>
   gate.mailbox.messages.filter(m => m.kind === 'direct').map(m => ({ at: m.at, who: m.from, kind: 'dm', text: (m.to.length ? '-> ' + m.to.map(id => nameOf(id, id)).join(', ') + ': ' : '') + m.text }))
 
+// Paths shown relative to the session worktree, forward slashes; a file outside it shows its name only.
+const relFile = (f: string) => {
+  const p = norm(f)
+  const r = relTo(norm(gate.registry.get(undefined).worktree), p)
+  return r === p && isAbs(p) ? base(p) : r
+}
+const filesLine = (Text: any, files: string[] | undefined, indent: string) =>
+  files?.length ? <Text dimColor>{clip(indent + '↳ files: ' + files.map(relFile).join(', '), cols)}</Text> : null
+const badge = (Text: any, kind: string) => (
+  <Text color={KIND_COLORS[kind]} dimColor={kind === 'reply' || kind === 'dm'} bold>
+    {pad(kind.toUpperCase(), 9)}
+  </Text>
+)
+
+// A post or message line: dim id and time, author in the agent's colour, fixed-width kind badge, text cut to the pane.
+function feedLine(ui: { Box: any; Text: any }, i: Conv, head: string, re: string) {
+  const { Box, Text } = ui
+  const room = cols - head.length - i.who.length - 1 - 9 - re.length
+  return (
+    <Box flexDirection="row">
+      <Text dimColor>{head}</Text>
+      <Text color={colorOf(i.who)}>{i.who + ' '}</Text>
+      {badge(Text, i.kind)}
+      {re ? <Text dimColor>{re}</Text> : null}
+      <Text>{clip(i.text, room)}</Text>
+    </Box>
+  )
+}
+
 // Newest CHAT items, oldest first; a reply sits under its parent when that is in view, else it says "re #id".
 function conversation(ui: { Box: any; Text: any }) {
   const { Box, Text } = ui
   const items = [...fromPosts(), ...directs()].sort((a, b) => a.at - b.at).slice(-CHAT)
-  if (!items.length) return <Text dimColor>No conversation yet.</Text>
+  if (!items.length) return <Text dimColor>No conversation yet. Agents talk here with loom_post and loom_send.</Text>
   const inView = new Set(items.filter(i => i.id !== undefined).map(i => i.id))
   const kids = new Map<string, Conv[]>()
   const roots: Conv[] = []
@@ -134,16 +165,12 @@ function conversation(ui: { Box: any; Text: any }) {
     else roots.push(i)
   }
   const line = (i: Conv, nested: boolean) => {
-    const head = nested ? `  ↳ #${i.id} ` : hhmm(i.at) + ' '
-    const mid = i.who + ' '
+    const head = nested ? `  ↳ #${i.id} ${hhmm(i.at)} ` : (i.id !== undefined ? '#' + i.id + ' ' : '') + hhmm(i.at) + ' '
     const re = !nested && i.kind === 'reply' && i.re !== undefined ? 're #' + i.re + ' ' : ''
-    const room = WIDTH - head.length - mid.length - i.kind.length - 1 - re.length
     return (
-      <Box flexDirection="row">
-        <Text dimColor>{head}</Text>
-        <Text color={colorOf(i.who)}>{mid}</Text>
-        <Text color={KIND_COLORS[i.kind]} bold>{i.kind.toUpperCase()}</Text>
-        <Text>{' ' + re + clip(i.text, room)}</Text>
+      <Box flexDirection="column">
+        {feedLine(ui, i, head, re)}
+        {filesLine(Text, i.files, nested ? '    ' : '  ')}
       </Box>
     )
   }
@@ -153,6 +180,9 @@ function conversation(ui: { Box: any; Text: any }) {
     </Box>
   )
 }
+
+const stateColor = (e: { isLive: boolean; status: string }, denied?: boolean) =>
+  !e.isLive ? (e.status === 'completed' ? undefined : 'red') : denied ? 'yellow' : bucket(e) === 'idle' ? 'yellow' : 'green'
 
 export function swarmView(ui: { Box: any; Text: any }) {
   const { Box, Text } = ui
@@ -173,23 +203,26 @@ export function swarmView(ui: { Box: any; Text: any }) {
     seen.add(e.id)
     const a = gate.tel.metrics.agents.get(e.id)
     const x = act.get(e.id)
-    const g = x?.denied && e.isLive ? '◐' : (GLYPH[e.status] ?? '●')
+    const denied = x?.denied && e.isLive
+    const g = denied ? '◐' : (GLYPH[e.status] ?? '●')
     const activity = !e.isLive ? e.status : x?.text ?? (bucket(e) === 'idle' ? 'idle' : 'starting')
     const n = held.get(e.id) ?? 0
     const prefix = depth ? '  '.repeat(depth - 1) + '└ ' : ''
     const end = a?.endedAt ?? (e.isLive ? now : undefined)
+    const color = stateColor(e, denied)
     const self = (
       <Box flexDirection="row">
-        <Text dimColor={!e.isLive}>{prefix + g + ' '}</Text>
+        <Text color={color} dimColor={!color}>{prefix + g + ' '}</Text>
         <Text color={colorOf(e.instance)} bold>{pad(e.instance, Math.max(10, 22 - prefix.length))}</Text>
-        <Text dimColor={!e.isLive}>{pad(activity, 26) + pad(n + ' cl', 6) + pad(a ? cost(a.costUsd, a.costUnknown) : 'unknown', 9) + (a?.turns ?? 0) + 't ' + (end === undefined ? '' : dur(end - e.startTime))}</Text>
+        <Text color={color} dimColor={!color}>{pad(activity, 26)}</Text>
+        <Text dimColor>{pad(n + ' cl', 6) + pad(a ? cost(a.costUsd, a.costUnknown) : 'unknown', 9) + pad((a?.turns ?? 0) + 't', 5) + (end === undefined ? '' : dur(end - e.startTime))}</Text>
       </Box>
     )
     return [self, ...(kids.get(e.id) ?? []).flatMap(k => draw(k, depth + 1))]
   }
   return (
     <Box flexDirection="column">
-      {rows.length ? roots.flatMap(r => draw(r, 0)) : <Text dimColor>No loom agents yet.</Text>}
+      {rows.length ? roots.flatMap(r => draw(r, 0)) : <Text dimColor>No loom agents yet. Spawn one with a loom: subagent type.</Text>}
       <Text bold>conversation</Text>
       {conversation(ui)}
     </Box>
@@ -199,7 +232,7 @@ export function swarmView(ui: { Box: any; Text: any }) {
 export function hiveView(ui: { Box: any; Text: any }) {
   const { Box, Text } = ui
   const posts = gate.hive.posts
-  if (!posts.length) return <Text dimColor>The hive is empty.</Text>
+  if (!posts.length) return <Text dimColor>No posts yet. Agents post a plan before their first tool.</Text>
   const ids = new Set(posts.map(p => p.id))
   const kids = new Map<string, Post[]>()
   const pos = new Map(posts.map((p, i) => [p.id, i]))
@@ -211,17 +244,10 @@ export function hiveView(ui: { Box: any; Text: any }) {
   const last = (p: Post): number => Math.max(pos.get(p.id) ?? 0, ...(kids.get(p.id) ?? []).map(last))
   const draw = (p: Post, depth: number): any[] => {
     const ind = depth ? '  '.repeat(depth) + '↳ ' : ''
-    const head = `${ind}#${p.id} ${hhmm(p.at)} `
-    const room = WIDTH - head.length - p.from.length - p.kind.length - 2
     const self = (
       <Box flexDirection="column">
-        <Box flexDirection="row">
-          <Text dimColor>{head}</Text>
-          <Text color={colorOf(p.from)}>{p.from + ' '}</Text>
-          <Text color={KIND_COLORS[p.kind]} bold>{p.kind.toUpperCase()}</Text>
-          <Text>{' ' + clip(p.text, room)}</Text>
-        </Box>
-        {p.files?.length ? <Text dimColor>{'  '.repeat(depth + 1) + 'files: ' + clip(p.files.join(', '), WIDTH - 10 - depth * 2)}</Text> : null}
+        {feedLine(ui, { at: p.at, id: p.id, who: p.from, kind: p.kind, text: p.text }, `${ind}#${p.id} ${hhmm(p.at)} `, '')}
+        {filesLine(Text, p.files, '  '.repeat(depth + 1))}
       </Box>
     )
     return [self, ...(kids.get(p.id) ?? []).flatMap(k => draw(k, depth + 1))]
@@ -239,25 +265,42 @@ export function metricsView(ui: { Box: any; Text: any }) {
   const dms = gate.mailbox.messages.filter(m => m.kind === 'direct').length
   const reg = new Map(gate.registry.all().map(e => [e.id, e]))
   const pair = (a: number | null, b: number | null) => `p50 ${lat(a)}  p95 ${lat(b)}`
+  const cells = (...c: [string, string][]) => (
+    <Box flexDirection="row">
+      {c.map(([l, v]) => [<Text key={l} dimColor>{pad(l, 19)}</Text>, <Text key={l + '='}>{pad(v, 24)}</Text>])}
+    </Box>
+  )
+  const money = per.map(a => (a.costUnknown ? 0 : (a.costUsd ?? 0)))
+  const top = Math.max(0, ...money)
   return (
     <Box flexDirection="column">
       <Text bold>Speed</Text>
-      <Text>spawn to first tool  {pair(t.firstToolP50Ms, t.firstToolP95Ms)}</Text>
-      <Text>turn  {pair(t.turnP50Ms, t.turnP95Ms)}   tool  {pair(t.toolP50Ms, t.toolP95Ms)}</Text>
-      <Text>post to first reply  p50 {lat(t.replyP50Ms)}</Text>
+      {cells(['spawn to first tool', pair(t.firstToolP50Ms, t.firstToolP95Ms)], ['post to first reply', 'p50 ' + lat(t.replyP50Ms)])}
+      {cells(['turn', pair(t.turnP50Ms, t.turnP95Ms)], ['tool', pair(t.toolP50Ms, t.toolP95Ms)])}
       <Text bold>Cost (costs are estimates)</Text>
-      <Text>total {usd(t.costUsd, t.costUnknown)}   main {usd(t.mainCostUsd, t.mainCostUnknown)}   per agent {usd(t.agents ? t.costUsd / t.agents : null, t.costUnknown)}</Text>
-      <Text>per changed file {usd(t.costPerChangedFileUsd, t.costUnknown)}   per post {usd(t.costPerPostUsd, t.costUnknown)}   cache hit {t.cacheHitRate === null ? '-' : Math.round(t.cacheHitRate * 100) + '%'}</Text>
+      {cells(['total', usd(t.costUsd, t.costUnknown)], ['main', usd(t.mainCostUsd, t.mainCostUnknown)], ['per agent', usd(t.agents ? t.costUsd / t.agents : null, t.costUnknown)])}
+      {cells(['per changed file', usd(t.costPerChangedFileUsd, t.costUnknown)], ['per post', usd(t.costPerPostUsd, t.costUnknown)], ['cache hit', t.cacheHitRate === null ? '-' : Math.round(t.cacheHitRate * 100) + '%'])}
       <Text bold>Work</Text>
-      <Text>agents {t.agents}  peak {t.peakConcurrent}  turns {t.turns}  tool calls {t.toolCalls}  claims {t.claims}</Text>
-      <Text>denials {t.deniedClaim + t.deniedStale}  plan refusals {t.deniedPlan}  posts {t.posts}  replies {t.postsByKind.reply ?? 0}  forks {t.forks}  DMs {dms}</Text>
-      <Text bold>{pad('instance', 20)}{pad('status', 11)}{pad('turns', 6)}{pad('tokens', 8)}{pad('est. cost', 11)}{pad('1st tool', 9)}elapsed</Text>
-      {per.map(a => {
+      {cells(['agents', String(t.agents)], ['peak', String(t.peakConcurrent)], ['turns', String(t.turns)])}
+      {cells(['tool calls', String(t.toolCalls)], ['claims', String(t.claims)], ['denials', String(t.deniedClaim + t.deniedStale)])}
+      {cells(['plan refusals', String(t.deniedPlan)], ['posts', String(t.posts)], ['replies', String(t.postsByKind.reply ?? 0)])}
+      {cells(['forks', String(t.forks)], ['DMs', String(dms)], ['wakes', String(t.wakes)])}
+      {cells(['turns/agent', t.turnsPerAgent.toFixed(1)])}
+      <Text bold>Agents</Text>
+      {per.length ? (
+        <Text dimColor>{pad('instance', 20)}{pad('status', 11)}{pad('turns', 6)}{pad('tokens', 8)}{pad('est. cost', 11)}{pad('1st tool', 9)}{pad('elapsed', 9)}cost share</Text>
+      ) : (
+        <Text dimColor>No agents yet. Metrics appear once a loom agent runs.</Text>
+      )}
+      {per.map((a, i) => {
         const e = reg.get(a.id)
+        const bar = top > 0 ? '▇'.repeat(Math.round(((money[i] ?? 0) / top) * 10)) : ''
         return (
-          <Text>
-            {pad(a.instance, 20)}{pad(e?.status ?? a.status, 11)}{pad(String(a.turns), 6)}{pad(tok(a.input + a.output), 8)}{pad(cost(a.costUsd, a.costUnknown), 11)}{pad(lat(a.firstToolMs), 9)}{dur((a.endedAt ?? now) - a.startedAt)}
-          </Text>
+          <Box flexDirection="row">
+            <Text color={colorOf(a.instance)}>{pad(a.instance, 20)}</Text>
+            <Text>{pad(e?.status ?? a.status, 11)}{pad(String(a.turns), 6)}{pad(tok(a.input + a.output), 8)}{pad(cost(a.costUsd, a.costUnknown), 11)}{pad(lat(a.firstToolMs), 9)}{pad(dur((a.endedAt ?? now) - a.startedAt), 9)}</Text>
+            <Text color={colorOf(a.instance)}>{bar}</Text>
+          </Box>
         )
       })}
     </Box>
@@ -267,7 +310,7 @@ export function metricsView(ui: { Box: any; Text: any }) {
 export function errorsView(ui: { Box: any; Text: any }) {
   const { Box, Text } = ui
   const es = gate.tel.errors.recent().slice(0, SHOWN)
-  if (!es.length) return <Text dimColor>No errors.</Text>
+  if (!es.length) return <Text dimColor>No errors. Hook faults and failed turns land here.</Text>
   return (
     <Box flexDirection="column">
       {es.map(r => (
@@ -280,14 +323,27 @@ export function errorsView(ui: { Box: any; Text: any }) {
   )
 }
 
-export function headerLine(): string {
+const dot = (Text: any, k: string) => <Text key={k} dimColor>{' · '}</Text>
+
+export function headerView(ui: { Box: any; Text: any }) {
+  const { Box, Text } = ui
   const subs = gate.registry.all().filter(e => e.id !== MAIN)
   const n = { live: 0, idle: 0, done: 0 }
   for (const e of subs) n[bucket(e)]++
   const t = gate.tel.metrics.totals(Date.now())
   const unseen = gate.tel.errors.unseen
-  return `loom  ● ${n.live} live  ○ ${n.idle} idle  ✓ ${n.done} done   ${t.costUnknown ? '~$?' : '~$' + t.costUsd.toFixed(3)}   turn p50 ${lat(t.turnP50Ms)}   posts ${t.posts}${unseen > 0 ? '   ⚠ ' + unseen : ''}`
+  const parts: any[][] = [
+    [<Text key="l" bold>loom</Text>],
+    [<Text key="a" color="green">{'● ' + n.live + ' live'}</Text>, <Text key="b" color="yellow">{'  ○ ' + n.idle + ' idle'}</Text>, <Text key="c" dimColor>{'  ✓ ' + n.done + ' done'}</Text>],
+    [<Text key="d">{t.costUnknown ? '~$?' : '~$' + t.costUsd.toFixed(3)}</Text>],
+    [<Text key="e">{'turn p50 ' + lat(t.turnP50Ms)}</Text>],
+    [<Text key="f">{'posts ' + t.posts}</Text>],
+    ...(t.wakes !== undefined ? [[<Text key="g">{'wakes ' + t.wakes}</Text>]] : []),
+    ...(unseen > 0 ? [[<Text key="h" color="red">{'⚠ ' + unseen}</Text>]] : []),
+  ]
+  return <Box flexDirection="row">{parts.flatMap((p, i) => (i ? [dot(Text, 'd' + i), ...p] : p))}</Box>
 }
+
 
 const VIEWS = { swarm: swarmView, hive: hiveView, metrics: metricsView, errors: errorsView }
 const LABEL = { swarm: 'Swarm', hive: 'Hive', metrics: 'Metrics', errors: 'Errors' }
@@ -371,21 +427,21 @@ export const register: Register = on => {
     const { value: stored } = await $.state.get(TAB)
     await $.state.get(TICK) // subscribes this drawing to every bump
     const tab: Tab = TABS.includes(stored) ? stored : 'swarm'
+    cols = Math.max(40, (Number(e.props?.bodyColumns) || WIDTH + 2) - 2)
     const body = VIEWS[tab](ui)
     if (tab === 'errors') gate.tel.errors.markSeen()
     const unseen = gate.tel.errors.unseen
     return (
       <Box flexDirection="column">
-        <Text bold>{headerLine()}</Text>
+        {headerView(ui)}
         <Box flexDirection="row">
-          {TABS.map(t => {
-            const label = (TABS.indexOf(t) + 1) + ' ' + LABEL[t] + (t === 'errors' && unseen > 0 ? ' (' + unseen + ')' : '')
-            return (
-              <Button key={t} hotkey={String(TABS.indexOf(t) + 1)} onPress={() => select($, t)}>
-                {(t === tab ? '[' + label + ']' : ' ' + label + ' ') + ' '}
-              </Button>
-            )
-          })}
+          {TABS.map(t => (
+            <Button key={t} hotkey={String(TABS.indexOf(t) + 1)} onPress={() => select($, t)}>
+              <Text bold={t === tab} inverse={t === tab} dimColor={t !== tab}>{' ' + (TABS.indexOf(t) + 1) + ' ' + LABEL[t] + ' '}</Text>
+              {t === 'errors' && unseen > 0 ? <Text color="red">{' ' + unseen + ' '}</Text> : null}
+              <Text>{'  '}</Text>
+            </Button>
+          ))}
         </Box>
         {body}
       </Box>

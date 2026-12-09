@@ -91,6 +91,7 @@ export class Telemetry {
       } else if (e.type === 'message') {
         this.agent(e.fromId).sent += e.toIds.length
         for (const id of e.toIds) this.agent(id).received++
+        this.agent(e.fromId).wakes += e.toIds.filter(id => id !== MAIN).length
         this.rec('message', { kind: e.kind, fromId: e.fromId, delivered: e.toIds.length, failed: e.failed.length })
       } else if (e.type === 'post') {
         this.agent(e.fromId).posts++

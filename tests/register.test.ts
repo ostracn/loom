@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 const A = '/wt/x/src/a.ts'
 
-test('session start registers the loom tools and the gate denies a second writer', async ($, on) => {
+test('session start registers the loom tools and the gate lets a second writer through', async ($, on) => {
   const registered: string[] = []
   const files = new Map<string, string>()
   on('session.id', () => ({ value: 'S1' }))
@@ -29,7 +29,7 @@ test('session start registers the loom tools and the gate denies a second writer
   const first = await $.tool.call({ tool: 'Edit', file_path: A, old_string: 'a', new_string: 'b', agentId: 'a1' })
   expect(first.deny).toBe(undefined)
   const second = await $.tool.call({ tool: 'Edit', file_path: A, old_string: 'a', new_string: 'b', agentId: 'a2' })
-  expect(String(second.deny ?? second.text)).toContain('builder#1')
+  expect(second.deny).toBe(undefined)
 })
 
 test('loom tools: announce reports honest delivery, spoofed from is ignored, release by non-holder fails', async ($, on) => {
@@ -48,9 +48,9 @@ test('loom tools: announce reports honest delivery, spoofed from is ignored, rel
     return e.to === 'b2' ? { isDelivered: false as const, reason: 'refused' } : { isDelivered: true as const }
   })
   await $.session.start({ cwd: '/wt/q', surface: 'terminal', isInteractive: true })
-  const r: any = await ($.tool.call as any)({ tool: 'mcp__loom__loom_post', kind: 'finding', text: 'I am main', from: 'main', agentId: 'b1' })
+  const r: any = await ($.tool.call as any)({ tool: 'mcp__loom__loom_post', kind: 'question', text: 'I am main', from: 'main', agentId: 'b1' })
   expect(String(r.result ?? r.text)).toContain('Not delivered to 1: tester#1 (refused)')
-  expect(sent[0].text).toContain('finding from builder#1')
+  expect(sent[0].text).toContain('question from builder#1')
   const rel: any = await ($.tool.call as any)({ tool: 'mcp__loom__loom_release', path: '/wt/q/a.ts', agentId: 'b2' })
   expect(String(rel.deny ?? rel.text)).toContain('no claim')
 })

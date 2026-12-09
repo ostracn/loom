@@ -1,0 +1,52 @@
+{
+  "stamp": "2026-12-09T16-52-34-085Z",
+  "model": "haiku",
+  "runs": 1,
+  "summary": {
+    "plain": {
+      "passRate": {
+        "mean": 1,
+        "median": 1
+      },
+      "wallS": {
+        "mean": 80.196,
+        "median": 80.196
+      },
+      "costUsd": {
+        "mean": 0.030732795,
+        "median": 0.030732795
+      },
+      "mainTurns": {
+        "mean": 2,
+        "median": 2
+      },
+      "agentCalls": {
+        "mean": 15,
+        "median": 15
+      },
+      "modelCalls": {
+        "mean": 27,
+        "median": 27
+      }
+    }
+  },
+  "rows": [
+    {
+      "arm": "plain",
+      "run": 1,
+      "dir": "C:\\Users\\vsehd\\AppData\\Local\\Temp\\loom-bench\\2026-12-09T16-52-34-085Z-plain-1",
+      "exit": 0,
+      "pass": 14,
+      "total": 14,
+      "passRate": 1,
+      "wallS": 80.196,
+      "costUsd": 0.030732795,
+      "mainTurns": 2,
+      "mainCalls": 12,
+      "agents": 4,
+      "agentCalls": 15,
+      "agentUserTurns": 4,
+      "modelCalls": 27
+    }
+  ]
+}

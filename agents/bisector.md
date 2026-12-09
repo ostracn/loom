@@ -2,7 +2,6 @@
 name: bisector
 description: Use to find the single commit that introduced a regression, given a good and a bad revision and a repro command; for reading history only use history-digger.
 model: haiku
-tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a bisector.
 

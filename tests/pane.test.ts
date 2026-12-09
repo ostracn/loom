@@ -102,12 +102,12 @@ test('tabs switch on a press, the Hive holds discussion only and Errors shows an
 
   const ui = await $.ui.mount(PANE as any)
   const agents = await texts(ui)
-  expect(agents).toContain('loom  ● 2 live')
+  expect(agents).toContain('● 2 live')
   expect(agents).toContain('feature-builder#1')
   expect(agents).toContain('tester#1')
   expect(agents).toContain('conversation')
   expect(agents).toContain('please retest')
-  expect((await ui.find({ type: 'Button', text: /Errors \(\d+\)/ }))?.text).toBeDefined()
+  expect((await ui.find({ type: 'Button', text: /Errors\s+\d+/ }))?.text).toBeDefined()
 
   await ui.press({ key: 'hive' })
   const mail = await texts(ui)
@@ -127,7 +127,7 @@ test('tabs switch on a press, the Hive holds discussion only and Errors shows an
   await ui.press({ key: 'errors' })
   expect(await texts(ui)).toContain('turn-error')
   await ui.press({ key: 'swarm' })
-  expect(await ui.find({ type: 'Button', text: /Errors \(\d+\)/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', text: /Errors\s+\d+/ })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -212,27 +212,28 @@ test('swarm: header counts, child indented under its parent, stable colours, act
   await spawn($, 'loom:tester')
   const call = $.tool.call as any
   await call({ tool: 'mcp__loom__loom_post', kind: 'plan', text: 'add sub() to math', agentId: 'a1' })
-  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 's1-1', text: 'fine by me', agentId: 'a2' })
+  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 's1-3', text: 'fine by me', agentId: 'a2' })
   await call({ tool: 'mcp__loom__loom_post', kind: 'idea', text: 'x'.repeat(300), agentId: 'a2' })
   await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 's1-99', text: 'orphan', agentId: 'a2' }).catch(() => {})
   await call({ tool: 'Edit', file_path: '/wt/p/src/math.js', old_string: 'a', new_string: 'b', agentId: 'a1' })
   const ui = await $.ui.mount(PANE as any)
   const all = await ui.findAll({ type: 'Text' })
   const text = all.map((t: any) => t.text).join('\n')
-  expect(text).toContain('loom  ● 3 live  ○ 0 idle  ✓ 0 done')
+  for (const w of ['● 3 live', '○ 0 idle', '✓ 0 done']) expect(text).toContain(w)
   expect(text).toContain('└ ')
   expect(text).toContain('Edit math.js')
   const colour = (name: string) => all.find((t: any) => String(t.text).trim() === name)?.props?.color
   expect(colour('feature-builder#1')).toBe(colorOf('feature-builder#1'))
   expect(colorOf('tester#1')).toBe(colorOf('tester#1'))
   expect(colour('feature-builder#1')).toBeDefined()
-  const kinds = all.filter((t: any) => t.text === 'PLAN' || t.text === 'REPLY')
-  expect(kinds.map((t: any) => t.props.color)).toEqual([KIND_COLORS.plan, KIND_COLORS.reply])
-  expect(text).toMatch(/↳ #s1-2 /)
+  const kinds = all.filter((t: any) => ['PLAN', 'REPLY'].includes(String(t.text).trim()))
+  expect(kinds.filter((t: any) => String(t.text).trim() === 'REPLY').map((t: any) => t.props.color)).toEqual([KIND_COLORS.reply])
+  expect(kinds.filter((t: any) => String(t.text).trim() === 'PLAN').every((t: any) => t.props.color === KIND_COLORS.plan)).toBe(true)
+  expect(text).toMatch(/↳ #s1-4 /)
   expect(text).not.toContain('x'.repeat(200))
   await ui.press({ key: 'hive' })
   const hive = await texts(ui)
-  expect(hive).toMatch(/#s1-3 [\s\S]*IDEA[\s\S]*#s1-1 [\s\S]*PLAN[\s\S]*↳ #s1-2 /)
+  expect(hive).toMatch(/#s1-5 [\s\S]*IDEA[\s\S]*#s1-3 [\s\S]*PLAN[\s\S]*↳ #s1-4 /)
   await ui.unmount()
 })
 
@@ -257,7 +258,7 @@ test('metrics tab has Speed, Cost and Work with the table', async ($, on) => {
   const ui = await $.ui.mount(PANE as any)
   await ui.press({ key: 'metrics' })
   const m = await texts(ui)
-  for (const w of ['spawn to first tool', 'turn  p50', 'post to first reply', 'per changed file', 'cache hit', 'plan refusals', 'forks', 'DMs', '1st tool', 'tester#1']) expect(m).toContain(w)
+  for (const w of ['spawn to first tool', 'turn', 'post to first reply', 'per changed file', 'cache hit', 'plan refusals', 'forks', 'DMs', '1st tool', 'tester#1']) expect(m).toContain(w)
   await ui.unmount()
 })
 
@@ -296,4 +297,94 @@ test('parallel loom spawns: first call draws one summary line, the {} calls draw
   const rest = await $.ui.mount(mk('p2', {}))
   expect(await rest.find({ type: 'Text' })).toBeUndefined()
   await rest.unmount()
+})
+
+test('tab bar: one line, selected tab bold and inverse, others dim, Errors count red only when unseen', async ($, on) => {
+  boot($, on)
+  await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
+  await spawn($, 'loom:tester')
+  await ($.turn.complete as any)({ agentId: 'a2', durationMs: 5, reason: 'error', answer: '', isAborted: false, turnId: 't1', usage: { input_tokens: 1, output_tokens: 1 } })
+  const ui = await $.ui.mount(PANE as any)
+  const label = async (n: string) => ((await ui.findAll({ type: 'Text' })) as any[]).find(t => String(t.text).trim() === n)
+  const sw = await label('1 Swarm')
+  expect(sw.props.inverse).toBe(true)
+  expect(sw.props.bold).toBe(true)
+  const hv = await label('2 Hive')
+  expect(hv.props.inverse).toBeFalsy()
+  expect(hv.props.dimColor).toBe(true)
+  expect(((await ui.findAll({ type: 'Text' })) as any[]).some(t => t.props.color === 'red' && /^\d+$/.test(String(t.text).trim()))).toBe(true)
+  expect(await texts(ui)).not.toMatch(/\[\s*\d/)
+  await ui.press({ key: 'hive' })
+  expect((await label('2 Hive')).props.inverse).toBe(true)
+  await ui.press({ key: 'errors' })
+  await ui.press({ key: 'hive' })
+  expect((await label('1 Swarm')).props.inverse).toBeFalsy()
+  expect(((await ui.findAll({ type: 'Text' })) as any[]).some(t => t.props.color === 'red' && /^\d+$/.test(String(t.text).trim()))).toBe(false)
+  await ui.unmount()
+})
+
+test('hive: badge per kind, files relative with forward slashes, empty states', async ($, on) => {
+  boot($, on)
+  await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
+  const ui0 = await $.ui.mount(PANE as any)
+  expect(await texts(ui0)).toContain('No conversation yet.')
+  await ui0.press({ key: 'hive' })
+  expect(await texts(ui0)).toContain('No posts yet. Agents post a plan before their first tool.')
+  await ui0.press({ key: 'errors' })
+  expect(await texts(ui0)).toContain('No errors.')
+  await ui0.unmount()
+  await spawn($, 'loom:feature-builder')
+  const call = $.tool.call as any
+  const kinds = ['plan', 'idea', 'finding', 'decision', 'question']
+  for (const k of kinds) await call({ tool: 'mcp__loom__loom_post', kind: k, text: 'hello ' + k, agentId: 'a1', files: ['/wt/p/src/a.ts', 'C:\\elsewhere\\x\\b.ts'] })
+  await call({ tool: 'mcp__loom__loom_post', kind: 'reply', re: 's1-1', text: 'ok', agentId: 'a1' })
+  const ui = await $.ui.mount(PANE as any)
+  await ui.press({ key: 'hive' })
+  const all = (await ui.findAll({ type: 'Text' })) as any[]
+  const want: Record<string, string> = { PLAN: 'cyan', IDEA: 'blue', FINDING: 'yellow', DECISION: 'green', QUESTION: 'magenta', REPLY: 'gray' }
+  for (const [k, c] of Object.entries(want)) {
+    const b = all.find(t => String(t.text).trim() === k)
+    expect(b?.props.color).toBe(c)
+    expect(String(b.text).length).toBe(9)
+  }
+  const out = await texts(ui)
+  expect(out).toContain('↳ files: src/a.ts, b.ts')
+  expect(out).not.toContain('/wt/p')
+  expect(out).not.toContain('\\')
+  await ui.unmount()
+})
+
+test('feed text is cut to the pane width', async ($, on) => {
+  boot($, on)
+  await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
+  await spawn($, 'loom:feature-builder')
+  await ($.tool.call as any)({ tool: 'mcp__loom__loom_post', kind: 'idea', text: 'w'.repeat(500), agentId: 'a1' })
+  const at = async (cols: number) => {
+    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: cols } } as any)
+    await ui.press({ key: 'hive' })
+    const t = (((await ui.findAll({ type: 'Text' })) as any[]).find(x => /^w+…$/.test(String(x.text))) as any).text.length
+    await ui.unmount()
+    return t
+  }
+  expect(await at(60)).toBeLessThan(await at(160))
+})
+
+test('metrics: cost-share bar scales to the biggest agent, header shows wakes', async ($, on) => {
+  boot($, on)
+  await $.session.start({ cwd: '/wt/p', surface: 'terminal', isInteractive: true })
+  extra = [
+    { id: 'a3', type: 'loom:code-reviewer', status: 'running', cwd: '/wt/p', cost: { usd: 0.04 } },
+    { id: 'a4', type: 'loom:tester', status: 'running', cwd: '/wt/p', cost: { usd: 0.02 } },
+  ]
+  await spawn($, 'loom:feature-builder')
+  await spawn($, 'loom:tester')
+  await ($.turn.complete as any)({ agentId: 'a2', durationMs: 4000, reason: 'end_turn', answer: 'x', isAborted: false, turnId: 't9', usage: { input_tokens: 10, output_tokens: 5 } })
+  const ui = await $.ui.mount(PANE as any)
+  expect(await texts(ui)).toMatch(/wakes \d+/)
+  await ui.press({ key: 'metrics' })
+  const m = await texts(ui)
+  for (const w of ['Speed', 'Cost (costs are estimates)', 'Work', 'Agents', 'cost share']) expect(m).toContain(w)
+  const bars = (((await ui.findAll({ type: 'Text' })) as any[]).map(t => String(t.text)).filter(s => /^▇+$/.test(s)))
+  expect(bars.map(b => b.length).sort((a, b) => b - a)).toEqual([10, 5])
+  await ui.unmount()
 })

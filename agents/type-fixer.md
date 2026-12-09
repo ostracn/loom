@@ -2,7 +2,6 @@
 name: type-fixer
 description: Use to fix type-checker errors; for style findings use lint-fixer.
 model: haiku
-tools: Read, Grep, Glob, Edit, Write, Bash, mcp__loom__loom_post, mcp__loom__loom_hive, mcp__loom__loom_fork, mcp__loom__loom_send, mcp__loom__loom_inbox, mcp__loom__loom_release
 ---
 You are a type fixer.
 

@@ -1,4 +1,5 @@
 import type { Register } from 'claude-code'
+import { ROLE_TOOLS } from './role-tools'
 import { WRITE_TOOLS, Unversioned, type CallInput } from './gate'
 import { isLoomRole, withDigest, withRules } from './rules'
 import { formatPost } from './hive'
@@ -11,6 +12,9 @@ import { paneSpawn, paneStart, register as registerPane } from './pane'
 const CLAIMS = { plugin: 'loom', key: 'claims' } as const
 const VERSIONS = { plugin: 'loom', key: 'versions' } as const
 const TOOLS = ['loom_release', 'loom_post', 'loom_hive', 'loom_fork', 'loom_send', 'loom_inbox'] as const
+const CONTRACT = `Loom, when you spawn two or more loom agents whose work connects: first write the shared interface yourself as a small executable contract test in the repo (signatures, event names, payload shapes).
+Then spawn all of them in ONE message, each told to keep that test green and not change it, and given its own files; do not read every file first.
+When you need all their results before continuing, run them in the foreground: each background hand-back costs an extra turn.`
 const listed = new Map<string, string>()
 
 const str = { type: 'string' } as const
@@ -145,6 +149,9 @@ async function loomTool($: any, e: any, name: string) {
   return { result: r.text }
 }
 
+// A teammate cannot fork under itself: the host's refusal, thrown or returned as a deny string, says so.
+export const isTeammateRefusal = (reason: string) => /teammate/i.test(reason)
+
 // A child under the caller: a roster role, or a fork of the caller. The engine's refusal (nesting depth included) comes back as the denial.
 async function fork($: any, id: string | undefined, e: any) {
   const task = String(e.task ?? '').trim()
@@ -171,7 +178,7 @@ async function fork($: any, id: string | undefined, e: any) {
     r = first.x
     if (first.why) {
       // A teammate cannot fork under itself: let the host own the child at top level and keep the loom tree link ourselves.
-      if (!id || !me.isLoom || !/teammate/i.test(first.why)) return { deny: `loom: could not fork: ${first.why}` }
+      if (!id || !me.isLoom || !isTeammateRefusal(first.why)) return { deny: `loom: could not fork: ${first.why}` }
       const type = 'loom:' + me.role
       const again = await spawn(undefined, type, withRules(task, type, digest))
       if (again.why) return { deny: `loom: could not fork: ${first.why}; retry without a parent: ${again.why}` }
@@ -183,6 +190,7 @@ async function fork($: any, id: string | undefined, e: any) {
     const parent = gate.registry.get(id)
     await gate.noteSpawn({ id: r.agentId, type: retried ? 'loom:' + me.role : role ? 'loom:' + role : 'fork', status: 'running', cwd: parent.cwd, model: r.model, parentId: id, loom: !!role || parent.isLoom })
   }
+  if (r.agentId) await gate.autoPlan(r.agentId, 'fork', task)
   const child = r.agentId ? `${gate.registry.get(r.agentId).instance} (${r.agentId})` : 'a child'
   return { result: `Forked ${child} under ${gate.registry.get(id).instance}. ${retried ? 'The host owns it, so its report goes to main, which relays; its findings go to the hive.' : 'Its report comes back to you; its findings go to the hive.'}` }
 }
@@ -227,6 +235,29 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // The event names no agent; a teammate or analysis render is not main's own prompt, so those get nothing.
+  on('prompt.compose', async ($: any, e: any, next: any) => {
+    const r = await next(e)
+    if (e.traits?.some((t: string) => t === 'teammate' || t === 'analysis' || t === 'bare')) return r
+    return { ...r, sections: [...r.sections, { id: 'loom:contract-first', scope: 'session', text: CONTRACT }] }
+  }).catch(($: any, e: any, next: any) => {
+    bind($)
+    fault('prompt.compose', next.error)
+    return next(e)
+  })
+
+  // Main and other agents never need loom's tools, and a loom role is offered only its role's set plus loom's (the roles carry no tools frontmatter).
+  on('tool.offer', (_: any, e: any, next: any) => {
+    const loomTool = typeof e.tool === 'string' && e.tool.startsWith('mcp__loom__')
+    if (!isLoomRole(e.subagentType)) return loomTool ? { isOffered: false } : next(e)
+    const own = ROLE_TOOLS[e.subagentType.slice('loom:'.length)]
+    return !own || loomTool || own.includes(e.tool) ? next(e) : { isOffered: false }
+  }).catch(($: any, e: any, next: any) => {
+    bind($)
+    fault('tool.offer', next.error)
+    return next(e)
+  })
+
   on('tool.call', async ($: any, e: any, next: any) => {
     bind($)
     const call = e as CallInput
@@ -240,6 +271,7 @@ export const register: Register = (on, options) => {
     const r = await next(e)
     counted(call, t1, r)
     await gate.after(call, v.pending, r)
+    await gate.contract(call, r)
     if (v.pending) mirror($)
     const ctx = gate.deliver(call.agentId)
     return ctx.length && r.deny === undefined ? { ...r, context: [...(r.context ?? []), ...ctx] } : r
@@ -275,6 +307,7 @@ export const register: Register = (on, options) => {
         bind($)
         const parent = gate.registry.get(e.parentAgentId)
         await gate.noteSpawn({ id: r.agentId, type: e.subagentType, status: 'running', cwd: e.cwd ?? parent.cwd, model: r.model, parentId: e.parentAgentId, loom: isLoomRole(e.subagentType) || forkOfLoom })
+        if (!e.resume) await gate.autoPlan(r.agentId, e.description, e.prompt)
         paneSpawn($, e, r.agentId)
       }
     } catch (err) {
