@@ -1,6 +1,7 @@
 import type { Register } from 'claude-code'
 import { gate } from './state'
 import { MAIN } from './registry'
+import { fault } from './fault'
 
 const PANE = 'loom'
 const TAB = { plugin: 'loom', key: 'tab' } as const
@@ -139,9 +140,9 @@ const LABEL = { agents: 'Agents', mailbox: 'Mailbox', metrics: 'Metrics', errors
 export async function paneStart($: any): Promise<void> {
   try {
     await $.command.register({ name: 'loom', description: 'Show the loom pane: agents, mailbox, metrics, errors' })
-    $.clock.every(REDRAW_MS, () => void bump($).catch(() => {}))
+    $.clock.every(REDRAW_MS, () => void bump($).catch(err => fault('pane.bump', err)))
   } catch (err) {
-    gate.bus.emit({ type: 'error', where: 'pane.session.start', message: String(err) })
+    fault('pane.session.start', err)
   }
 }
 
@@ -151,7 +152,11 @@ export function paneSpawn($: any, e: any, agentId: string): void {
   if (e.tool_use_id) spawnTool.set(e.tool_use_id, agentId)
   if (opened) return
   opened = true
-  void Promise.resolve(open($)).catch(() => {})
+  try {
+    void Promise.resolve(open($)).catch(err => fault('pane.open', err))
+  } catch (err) {
+    fault('pane.open', err)
+  }
 }
 
 export const register: Register = on => {

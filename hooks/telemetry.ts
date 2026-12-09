@@ -80,11 +80,11 @@ export class Telemetry {
         const m = this.agent(e.agentId)
         m.toolCalls[e.tool] = (m.toolCalls[e.tool] ?? 0) + 1
         m.toolMs += e.ms
-        if (e.isError) {
+        if (e.isError && !e.denied) {
           m.toolErrors++
           this.error('tool-error', e.agentId, `${e.tool} returned an error`)
         }
-        this.rec('tool', { agentId: e.agentId, tool: e.tool, ms: e.ms, isError: e.isError })
+        this.rec('tool', { agentId: e.agentId, tool: e.tool, ms: e.ms, isError: e.isError, denied: e.denied === true })
       } else if (e.type === 'message') {
         this.agent(e.fromId).sent += e.toIds.length
         for (const id of e.toIds) this.agent(id).received++

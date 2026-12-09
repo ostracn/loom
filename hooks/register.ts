@@ -3,6 +3,8 @@ import { WRITE_TOOLS, Unversioned, type CallInput } from './gate'
 import { withRules } from './rules'
 import { ensureExclude, type GitIo } from './exclude'
 import { gate } from './state'
+import { fault } from './fault'
+import { MAIN } from './registry'
 import { paneSpawn, paneStart, register as registerPane } from './pane'
 
 const CLAIMS = { plugin: 'loom', key: 'claims' } as const
@@ -86,14 +88,12 @@ async function refresh($: any, agentId?: string, force = false) {
   try {
     await gate.syncAgents(await $.agent.list())
   } catch (err) {
-    gate.bus.emit({ type: 'error', where: 'registry.refresh', message: String(err) })
+    fault('registry.refresh', err)
   }
 }
 
 function mirror($: any) {
-  void Promise.all([$.state.set(CLAIMS, gate.claims.list()), $.state.set(VERSIONS, gate.versions.rows())]).catch((err: unknown) =>
-    gate.bus.emit({ type: 'error', where: 'state.mirror', message: String(err) }),
-  )
+  void Promise.all([$.state.set(CLAIMS, gate.claims.list()), $.state.set(VERSIONS, gate.versions.rows())]).catch((err: unknown) => fault('state.mirror', err))
 }
 
 async function loomTool($: any, e: any, name: string) {
@@ -117,6 +117,14 @@ async function loomTool($: any, e: any, name: string) {
       ? await gate.message(id, 'announce', {}, text, send)
       : await gate.message(id, 'direct', { agent: e.to || undefined, role: e.role || undefined, worktree: e.worktree || undefined }, text, send)
   return { result: r.text }
+}
+
+// The one place a tool call is counted: loom's own tools, denials and the fail-closed fallback all pass through it.
+function counted(call: CallInput, t0: number, r: any) {
+  try {
+    gate.bus.emit({ type: 'tool', agentId: gate.registry.get(call.agentId).id, tool: call.tool, ms: Date.now() - t0, isError: r?.isError === true, denied: r?.deny !== undefined })
+  } catch {}
+  return r
 }
 
 export const register: Register = (on, options) => {
@@ -144,40 +152,47 @@ export const register: Register = (on, options) => {
         void gate.tel.tick()
       })
     } catch (err) {
-      gate.bus.emit({ type: 'error', where: 'session.start', message: String(err) })
-      $.ui.log('loom: session.start failed ' + String(err), { to: 'debug' })
+      fault('session.start', err)
     }
     return next(e)
   })
 
   on('tool.call', async ($: any, e: any, next: any) => {
     bind($)
-    const name = listed.get(e.tool) ?? (TOOLS.find(t => e.tool === 'mcp__loom__' + t))
-    if (name) return loomTool($, e, name)
     const call = e as CallInput
+    const t0 = Date.now()
+    const name = listed.get(e.tool) ?? (TOOLS.find(t => e.tool === 'mcp__loom__' + t))
+    if (name) return counted(call, t0, await loomTool($, e, name))
     if (WRITE_TOOLS.has(call.tool) || call.tool === 'Read') await refresh($, call.agentId)
     const v = await gate.before(call)
-    if ('deny' in v) return { deny: v.deny }
-    const t0 = Date.now()
+    if ('deny' in v) return counted(call, t0, { deny: v.deny })
+    const t1 = Date.now()
     const r = await next(e)
-    gate.bus.emit({ type: 'tool', agentId: gate.registry.get(call.agentId).id, tool: e.tool, ms: Date.now() - t0, isError: r?.isError === true })
+    counted(call, t1, r)
     await gate.after(call, v.pending, r)
     if (v.pending) mirror($)
     const ctx = gate.deliver(call.agentId)
     return ctx.length && r.deny === undefined ? { ...r, context: [...(r.context ?? []), ...ctx] } : r
-  }).catch(($: any, e: any, next: any) =>
-    next.called || !WRITE_TOOLS.has(e.tool) ? next(e) : { deny: 'loom could not verify the claim (loom failed); the edit is refused.' },
-  )
+  }).catch(($: any, e: any, next: any) => {
+    bind($)
+    fault('tool.call', next.error)
+    if (next.called || !WRITE_TOOLS.has(e.tool)) return next(e)
+    return counted(e, Date.now(), { deny: 'loom could not verify the claim (loom failed); the edit is refused.' })
+  })
 
   on('agent.report', async ($: any, e: any, next: any) => {
     try {
       if (gate.agentEnded(e.agentId, e.status)) mirror($)
       gate.tel.report(e.agentId, e.status)
     } catch (err) {
-      gate.bus.emit({ type: 'error', where: 'agent.report', message: String(err) })
+      fault('agent.report', err)
     }
     return next(e)
-  }).catch(($: any, e: any, next: any) => next(e))
+  }).catch(($: any, e: any, next: any) => {
+    bind($)
+    fault('agent.report', next.error)
+    return next(e)
+  })
 
   on('agent.spawn', async ($: any, e: any, next: any) => {
     const prompt = e.resume || e.fork ? e.prompt : withRules(e.prompt, e.subagentType)
@@ -190,10 +205,14 @@ export const register: Register = (on, options) => {
         paneSpawn($, e, r.agentId)
       }
     } catch (err) {
-      gate.bus.emit({ type: 'error', where: 'agent.spawn', message: String(err) })
+      fault('agent.spawn', err)
     }
     return r
-  }).catch(($: any, e: any, next: any) => next(e))
+  }).catch(($: any, e: any, next: any) => {
+    bind($)
+    fault('agent.spawn', next.error)
+    return next(e)
+  })
 
   on('turn.complete', async ($: any, e: any, next: any) => {
     try {
@@ -202,10 +221,14 @@ export const register: Register = (on, options) => {
       if (e.agentId === undefined) gate.tel.session(await $.session.usage())
       gate.tel.turn(e)
     } catch (err) {
-      gate.bus.emit({ type: 'error', where: 'turn.complete', message: String(err) })
+      fault('turn.complete', err)
     }
     return next(e)
-  }).catch(($: any, e: any, next: any) => next(e))
+  }).catch(($: any, e: any, next: any) => {
+    bind($)
+    fault('turn.complete', next.error)
+    return next(e)
+  })
 
   on('turn.step', async function* ($: any, e: any, next: any) {
     gate.tel.step(e.agentId)
@@ -215,13 +238,39 @@ export const register: Register = (on, options) => {
   on('classic.StopFailure', async ($: any, e: any, next: any) => {
     gate.tel.apiError(e.agent_id, e.error)
     return next(e)
-  }).catch(($: any, e: any, next: any) => next(e))
+  }).catch(($: any, e: any, next: any) => {
+    bind($)
+    fault('classic.StopFailure', next.error)
+    return next(e)
+  })
 
   on('session.compact', async ($: any, e: any, next: any) => {
     const r = await next(e)
     if (e.trigger !== 'precompute' && !r?.skip) gate.tel.compaction(e.agentId, e.trigger)
     return r
-  }).catch(($: any, e: any, next: any) => next(e))
+  }).catch(($: any, e: any, next: any) => {
+    bind($)
+    fault('session.compact', next.error)
+    return next(e)
+  })
+
+  // A message from a peer to the main conversation: shown in the Mailbox, and still delivered to main.
+  on('session.receive', async ($: any, e: any, next: any) => {
+    try {
+      if (e.agentId === undefined && e.origin?.kind === 'peer' && e.origin.plugin !== 'loom') {
+        const from = String(e.origin.teammate ?? e.origin.plugin ?? 'peer')
+        gate.mailbox.add({ at: Date.now(), kind: 'direct', fromId: from, from, text: String(e.text), to: [MAIN] })
+      }
+    } catch (err) {
+      bind($)
+      fault('session.receive', err)
+    }
+    return next(e)
+  }).catch(($: any, e: any, next: any) => {
+    bind($)
+    fault('session.receive', next.error)
+    return next(e)
+  })
 
   on('session.end', async ($: any, e: any, next: any) => {
     try {
@@ -229,8 +278,12 @@ export const register: Register = (on, options) => {
       gate.tel.session(await $.session.usage())
       await gate.tel.end(e.reason)
     } catch (err) {
-      gate.bus.emit({ type: 'error', where: 'session.end', message: String(err) })
+      fault('session.end', err)
     }
     return next(e)
-  }).catch(($: any, e: any, next: any) => next(e))
+  }).catch(($: any, e: any, next: any) => {
+    bind($)
+    fault('session.end', next.error)
+    return next(e)
+  })
 }
