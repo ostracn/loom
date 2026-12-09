@@ -152,22 +152,39 @@ async function fork($: any, id: string | undefined, e: any) {
   const role = String(e.role ?? '').trim().replace(/^loom:/, '')
   if (role && !/^[a-z0-9][a-z0-9-]*$/.test(role)) return { deny: `loom: unknown role name "${role}"` }
   let r: any
-  try {
+  let retried = false
+  const me = gate.registry.get(id)
+  const spawn = async (parentAgentId: string | undefined, type: string, p: string) => {
+    try {
+      const x = await $.agent.spawn({ prompt: p, description: ('loom fork: ' + task).slice(0, 60), subagentType: type, ...(parentAgentId ? { parentAgentId } : {}) })
+      return { x, why: x?.deny ? String(x.deny) : !x ? 'the host answered nothing' : '' }
+    } catch (err) {
+      return { x: undefined, why: err instanceof Error ? err.message : String(err) }
+    }
+  }
+  {
     // The spawn hook adds the same blocks, once (both carry a mark); done here too so the child has them wherever the host runs that hook.
     await gate.refreshHive()
     const digest = gate.hive.digest()
     const prompt = role ? withRules(task, 'loom:' + role, digest) : gate.registry.get(id).isLoom ? withDigest(task, digest) : task
-    r = await $.agent.spawn({ prompt, description: ('loom fork: ' + task).slice(0, 60), subagentType: role ? 'loom:' + role : 'fork', ...(id ? { parentAgentId: id } : {}) })
-  } catch (err) {
-    return { deny: `loom: could not fork: ${err instanceof Error ? err.message : String(err)}` }
+    const first = await spawn(id, role ? 'loom:' + role : 'fork', prompt)
+    r = first.x
+    if (first.why) {
+      // A teammate cannot fork under itself: let the host own the child at top level and keep the loom tree link ourselves.
+      if (!id || !me.isLoom) return { deny: `loom: could not fork: ${first.why}` }
+      const type = 'loom:' + me.role
+      const again = await spawn(undefined, type, withRules(task, type, digest))
+      if (again.why) return { deny: `loom: could not fork: ${first.why}; retry without a parent: ${again.why}` }
+      r = again.x
+      retried = true
+    }
   }
-  if (!r || r.deny) return { deny: `loom: could not fork: ${r?.deny ?? 'the host answered nothing'}` }
-  if (r.agentId && !gate.registry.knows(r.agentId)) {
+  if (r.agentId && (retried || !gate.registry.knows(r.agentId))) {
     const parent = gate.registry.get(id)
-    await gate.noteSpawn({ id: r.agentId, type: role ? 'loom:' + role : 'fork', status: 'running', cwd: parent.cwd, model: r.model, parentId: id, loom: !!role || parent.isLoom })
+    await gate.noteSpawn({ id: r.agentId, type: retried ? 'loom:' + me.role : role ? 'loom:' + role : 'fork', status: 'running', cwd: parent.cwd, model: r.model, parentId: id, loom: !!role || parent.isLoom })
   }
   const child = r.agentId ? `${gate.registry.get(r.agentId).instance} (${r.agentId})` : 'a child'
-  return { result: `Forked ${child} under ${gate.registry.get(id).instance}. Its report comes back to you; its findings go to the hive.` }
+  return { result: `Forked ${child} under ${gate.registry.get(id).instance}. ${retried ? 'The host owns it, so its report goes to main, which relays; its findings go to the hive.' : 'Its report comes back to you; its findings go to the hive.'}` }
 }
 
 // The one place a tool call is counted: loom's own tools, denials and the fail-closed fallback all pass through it.

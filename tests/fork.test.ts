@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { DIGEST_MARK } from '../hooks/hive'
 
-function boot($: any, on: any, extra: { spawns?: any[]; writes?: Map<string, string>; deny?: string } = {}) {
+function boot($: any, on: any, extra: { spawns?: any[]; writes?: Map<string, string>; deny?: string; spawn?: (e: any) => any } = {}) {
   const spawns = extra.spawns ?? []
   on('ui.log', () => ({ value: undefined }))
   on('clock.every', () => ({ value: undefined as any }))
@@ -18,6 +18,7 @@ function boot($: any, on: any, extra: { spawns?: any[]; writes?: Map<string, str
   })
   on('agent.spawn', (_: any, e: any) => {
     spawns.push(e)
+    if (extra.spawn) return extra.spawn(e)
     if (extra.deny) return { deny: extra.deny }
     return { model: 'haiku', agentId: 'child' + spawns.length }
   })
@@ -59,7 +60,8 @@ test('a fork past the depth limit returns the host refusal and starts nothing', 
   await $.session.start({ cwd: '/wt/f', surface: 'terminal', isInteractive: true })
   const r = await call($, { tool: 'mcp__loom__loom_fork', task: 'deeper', role: 'code-searcher', agentId: 'p1' })
   expect(String(r.deny)).toContain('maximum agent nesting depth (2) reached')
-  expect(spawns.length).toBe(1)
+  expect(spawns.length).toBe(2)
+  expect(String(r.deny)).toContain('retry without a parent')
   const none = await call($, { tool: 'mcp__loom__loom_inbox', agentId: 'p1' })
   expect(txt(none)).toContain('No new messages')
 })
@@ -104,4 +106,40 @@ test('plan refusal then allowed, through the real tool.call path; loom_hive read
   const saved = [...writes.entries()].find(([k]) => /wt.f.\.loom.hive.[^/]+\.jsonl$/.test(k))
   expect(saved).toBeDefined()
   expect(saved![1]).toContain('add sub()')
+})
+
+function bootRetry($: any, on: any, first: 'throw' | 'deny' | 'both') {
+  const spawns: any[] = []
+  boot($, on, { spawns, spawn: (e: any) => {
+    if (e.parentAgentId) {
+      if (first === 'throw') throw new Error('teammates cannot fork')
+      return { deny: 'teammates cannot fork' } as any
+    }
+    return first === 'both' ? ({ deny: 'top level refused' } as any) : ({ model: 'haiku', agentId: 'host1' } as any)
+  } })
+  return spawns
+}
+
+for (const mode of ['throw', 'deny'] as const) {
+  test('a teammate fork refused (' + mode + ') is retried at top level and recorded under the caller', async ($, on) => {
+    const spawns = bootRetry($, on, mode)
+    await $.session.start({ cwd: '/wt/f', surface: 'terminal', isInteractive: true })
+    const r = await call($, { tool: 'mcp__loom__loom_fork', task: 'try it', agentId: 'p1' })
+    expect(r.deny).toBe(undefined)
+    expect(spawns.length).toBe(2)
+    expect(spawns[0].parentAgentId).toBe('p1')
+    expect(spawns[1].parentAgentId).toBe(undefined)
+    expect(spawns[1].subagent_type ?? spawns[1].subagentType).toBe('loom:feature-builder')
+    expect(spawns[1].prompt).toContain('Loom rules')
+    expect(txt(r)).toContain('report goes to main')
+    expect(txt(r)).toContain('feature-builder#1')
+  })
+}
+
+test('a fork refused both ways denies with both reasons', async ($, on) => {
+  bootRetry($, on, 'both')
+  await $.session.start({ cwd: '/wt/f', surface: 'terminal', isInteractive: true })
+  const r = await call($, { tool: 'mcp__loom__loom_fork', task: 'try it', agentId: 'p1' })
+  expect(String(r.deny)).toContain('teammates cannot fork')
+  expect(String(r.deny)).toContain('top level refused')
 })
