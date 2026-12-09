@@ -247,6 +247,7 @@ export class Gate {
         return
       }
       const peers = this.inTree(p.worktree, p.entry.id)
+      await this.noteCrossTree(p.entry, p.worktree, p.path)
       this.claims.touch(p.worktree, p.path, who(p.entry), this.io.now())
       if (p.isNew) this.notices.queueText(peers, `loom notice: ${p.entry.instance} claimed ${p.path}`)
       if (p.unversioned) {
@@ -274,6 +275,31 @@ export class Gate {
   // Notices waiting for this agent, to ride on its next tool result.
   deliver(agentId: string | undefined): string[] {
     return this.notices.flush(this.registry.get(agentId).id, this.versions)
+  }
+
+  private mains = new Map<string, Promise<string>>()
+  private mainOf(root: string): Promise<string> {
+    let m = this.mains.get(root)
+    if (!m) this.mains.set(root, (m = mainWorktree(root, p => this.io.read(p))))
+    return m
+  }
+
+  // Same file in another worktree of the repo: the copies are separate, so no deny, only a one-time notice each way.
+  private async noteCrossTree(writer: Entry, worktree: string, path: string): Promise<void> {
+    const rel = path.slice(worktree.length + 1)
+    const live = this.registry.live()
+    const main = await this.mainOf(worktree)
+    for (const c of this.claims.list()) {
+      if (c.worktree === worktree || c.holderId === writer.id || c.path.slice(c.worktree.length + 1) !== rel) continue
+      const holder = live.find(x => x.id === c.holderId)
+      if (!holder || (await this.mainOf(c.worktree)) !== main) continue
+      const k = `xwt\0${writer.id}\0${holder.id}\0${rel}`
+      if (this.shared.has(k)) continue
+      this.shared.add(k)
+      const base = (w: string) => w.slice(w.lastIndexOf('/') + 1)
+      this.notices.queueText([writer.id], `loom notice: ${holder.instance} also edits ${rel} in worktree ${base(c.worktree)}; the copies will need merging.`)
+      this.notices.queueText([holder.id], `loom notice: ${writer.instance} edited ${rel} in worktree ${base(worktree)}; the copies will need merging.`)
+    }
   }
 
   private inTree(worktree: string, exceptId: string): string[] {
