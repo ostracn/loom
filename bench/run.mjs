@@ -13,16 +13,22 @@ const opt = (k, d) => (args.includes('--' + k) ? args[args.indexOf('--' + k) + 1
 const armOpt = opt('arm', 'both')
 const runs = Number(opt('runs', 1))
 const model = opt('model', 'haiku')
+const fixture = opt('fixture', 'shop')
+const fx = path.join(here, 'fixtures', fixture)
+if (!fs.existsSync(path.join(fx, 'repo'))) {
+  console.error('unknown fixture: ' + fixture + ' (have: ' + fs.readdirSync(path.join(here, 'fixtures')).join(', ') + ')')
+  process.exit(2)
+}
 const plugin = path.resolve(opt('plugin', repo))
 const labelOpt = opt('label', null)
 const conc = Number(opt('concurrency', 2))
 const arms = armOpt === 'both' ? ['plain', 'loom'] : [armOpt]
 if (!['loom', 'plain', 'both'].includes(armOpt) || !(runs > 0) || !(conc > 0)) {
-  console.error('usage: node bench/run.mjs --arm loom|plain|both --runs N --model haiku --concurrency 2')
+  console.error('usage: node bench/run.mjs --arm loom|plain|both --runs N --model haiku --concurrency 2 --fixture shop|contract')
   process.exit(2)
 }
 const cfg = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
-const base = 'Read TASK.md. Do it with three subagents working in parallel: one on src/inventory.js, one on src/orders.js and src/report.js, one writing tests. Wait for all, run node --test, fix failures, then stop.'
+const base = 'Read TASK.md. Do it with three subagents working in parallel: ' + fs.readFileSync(path.join(fx, 'split.txt'), 'utf8').trim() + ' Wait for all, run node --test, fix failures, then stop.'
 const extra = {
   loom: ' Use loom roles: loom:feature-builder (two instances) and loom:unit-tester.',
   plain: ' Use general-purpose subagents.',
@@ -110,7 +116,7 @@ function runClaude(prompt, dir, arm) {
 async function one(arm, i, stamp) {
   const dir = path.join(os.tmpdir(), 'loom-bench', stamp + '-' + arm + '-' + i)
   fs.rmSync(dir, { recursive: true, force: true })
-  fs.cpSync(path.join(here, 'fixture'), dir, { recursive: true })
+  fs.cpSync(path.join(fx, 'repo'), dir, { recursive: true })
   git(dir, 'init', '-q')
   git(dir, 'add', '-A')
   git(dir, 'commit', '-q', '-m', 'fixture')
@@ -122,11 +128,11 @@ async function one(arm, i, stamp) {
   const tr = transcripts(dir)
   const agents = tr.subs.map((f) => countFile(f))
   const main = tr.main ? countFile(tr.main) : { calls: 0, user: 0 }
-  fs.cpSync(path.join(here, 'hidden'), path.join(dir, 'hidden'), { recursive: true })
-  const g = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 'hidden/acceptance.test.mjs'], { cwd: dir, encoding: 'utf8' })
+  fs.cpSync(path.join(fx, 'hidden'), path.join(dir, 'hidden'), { recursive: true })
+  const g = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...fs.readdirSync(path.join(fx, 'hidden')).map((n) => 'hidden/' + n)], { cwd: dir, encoding: 'utf8' })
   const txt = (g.stdout || '') + (g.stderr || '')
   const num = (k) => Number((txt.match(new RegExp('^# ' + k + ' (\\d+)', 'm')) || [])[1] ?? 0)
-  const total = fs.readdirSync(path.join(here, 'hidden')).reduce((s, n) => s + (fs.readFileSync(path.join(here, 'hidden', n), 'utf8').match(/^test\(/gm) || []).length, 0)
+  const total = fs.readdirSync(path.join(fx, 'hidden')).reduce((s, n) => s + (fs.readFileSync(path.join(fx, 'hidden', n), 'utf8').match(/^test\(/gm) || []).length, 0)
   const pass = num('pass')
   const sum = (k) => agents.reduce((s, x) => s + x[k], 0)
   const row = {
@@ -174,12 +180,12 @@ for (const arm of labels) {
   const rs = rows.filter((r) => r.label === arm)
   summary[arm] = Object.fromEntries(metrics.map(([k]) => { const v = rs.map((r) => r[k]).filter((x) => typeof x === 'number'); return [k, { mean: mean(v), median: median(v) }] }))
 }
-let md = '# loom bench ' + stamp + '\n\nmodel: ' + model + ', runs per arm: ' + runs + '\n\n| arm | metric | mean | median |\n|---|---|---|---|\n'
+let md = '# loom bench ' + stamp + '\n\nfixture: ' + fixture + ', model: ' + model + ', runs per arm: ' + runs + '\n\n| arm | metric | mean | median |\n|---|---|---|---|\n'
 for (const arm of labels) for (const [k, label, d] of metrics) md += '| ' + arm + ' | ' + label + ' | ' + f(summary[arm][k].mean, d) + ' | ' + f(summary[arm][k].median, d) + ' |\n'
 md += '\n## Runs\n\n| label | run | pass | wall s | cost $ | main turns | agent calls | all calls | loom turns | loom main | posts | wakes/sent | turn s mean | error |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n'
 for (const r of rows) md += '| ' + [r.label, r.run, r.pass + '/' + r.total, f(r.wallS, 1), f(r.costUsd, 4), r.mainTurns ?? 'n/a', r.agentCalls, r.modelCalls, ...(r.loom ? [r.loom.turns, r.loom.mainTurns, r.loom.posts ?? '-', r.loom.wakes ?? ('sent ' + (r.loom.sent ?? '-')), f(r.loom.turnS, 1)] : Array(5).fill('-')), (r.error ?? '').replace(/\|/g, '/')].join(' | ') + ' |\n'
 const outDir = path.join(here, 'results')
 fs.mkdirSync(outDir, { recursive: true })
-fs.writeFileSync(path.join(outDir, stamp + '.json'), JSON.stringify({ stamp, model, runs, summary, rows }, null, 2))
+fs.writeFileSync(path.join(outDir, stamp + '.json'), JSON.stringify({ stamp, fixture, model, runs, summary, rows }, null, 2))
 fs.writeFileSync(path.join(outDir, stamp + '.md'), md)
 console.log(md)

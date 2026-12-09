@@ -1,0 +1,1 @@
+one on src/inventory.js, one on src/orders.js and src/report.js, one writing tests.

@@ -9,17 +9,18 @@ CLAUDE_CONFIG_DIR=<config dir> node bench/run.mjs --arm both --runs 5 --model ha
 ```
 
 - `--arm loom|plain|both` (default both), `--runs N` per arm (default 1), `--model` (default haiku), `--concurrency` (default 2).
+- `--fixture shop|contract` (default shop): which `bench/fixtures/<name>/` to run. Each holds `repo/` (copied to the run dir, includes `TASK.md`), `hidden/` (acceptance tests) and `split.txt` (how the prompt splits the work across three subagents). `shop` is easy (plain subagents usually pass everything). `contract` leaves the event names, payload and bus API between `events.js`, `orders.js` and `report.js` to the agents, so it only passes if they agree on an interface.
 - `--plugin <dir>` (default: repo root) picks the plugin checkout for the loom arm; `--label <name>` (default: the arm) names it in results, e.g. `--arm loom --plugin C:/old/loom --label loom-old`. Results group by label.
-- Each run copies `bench/fixture` to `<tmpdir>/loom-bench/<stamp>-<arm>-<i>`, commits it, and runs
+- Each run copies the fixture's `repo/` to `<tmpdir>/loom-bench/<stamp>-<arm>-<i>`, commits it, and runs
   `claude -p --model <m> --permission-mode auto --output-format json` there. The loom arm adds `--plugin-dir <repo root>`.
   The environment is passed through, so set `CLAUDE_CONFIG_DIR` to a sandbox profile. Real runs cost money.
-- Both arms get the same task (`fixture/TASK.md`, three parallel subagents); only the named roles differ.
+- Both arms get the same task (`TASK.md` of the fixture, three parallel subagents); only the named roles differ.
 
 ## What is measured
 
 | metric | source |
 |---|---|
-| pass rate | `bench/hidden/acceptance.test.mjs` (14 tests), copied into the run dir only after the agents stop |
+| pass rate | `bench/fixtures/<name>/hidden/*.test.mjs` (14 tests each), copied into the run dir only after the agents stop |
 | wall s | process start to exit |
 | cost $ | `total_cost_usd` of the json result |
 | main turns | `num_turns` of the json result |
@@ -35,4 +36,4 @@ Results go to `bench/results/<stamp>.json` and `.md`: mean and median per arm, t
 Loom is better only if pass rate is equal or higher and cost, wall time and model calls are not clearly worse.
 With few runs the spread is large: compare medians, and use at least 5 runs per arm before concluding.
 Cost and turns include the coordinating main agent; compare agent model calls to see where extra turns come from.
-The fixture's traps (duplicate skus in one order, all-or-nothing orders) only pass if the agents agree on a contract.
+The shop fixture's traps (duplicate skus in one order, all-or-nothing orders) only pass if the agents agree on a contract.
