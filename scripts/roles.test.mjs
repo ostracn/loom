@@ -13,6 +13,8 @@ for(const k of['name','description','model','tools'])test('catches missing '+k,(
 test('catches duplicate name',()=>{const d=tmp();edit(d,'bugfixer',t=>t.replace('name: bugfixer','name: refactorer'));assert.ok(check(d).some(x=>/duplicate/.test(x)));});
 test('catches write tool on reviewer',()=>{const d=tmp();edit(d,'code-reviewer',t=>t.replace(/^tools: /m,'tools: Write, '));assert.ok(check(d).some(x=>/read-only/.test(x)));});
 test('catches Bash on researcher',()=>{const d=tmp();edit(d,'code-searcher',t=>t.replace(/^tools: /m,'tools: Bash, '));assert.ok(check(d).some(x=>/read-only/.test(x)));});
+test('catches file-write tool on a role told not to change code',()=>{const d=tmp();edit(d,'error-explainer',t=>t.replace(/^tools: /m,'tools: Edit, '));assert.ok(check(d).some(x=>/do not change code/.test(x)));});
+test('comment-writer keeps file tools',()=>assert.ok(/Edit/.test(readFileSync(join(real,'agents','comment-writer.md'),'utf8'))));
 test('catches wrong count',()=>{const d=tmp();writeFileSync(join(d,'agents','extra.md'),'---\nname: extra\ndescription: x\nmodel: haiku\ntools: Read\n---\n');assert.ok(check(d).some(x=>/expected 64/.test(x)));});
 const DIAGNOSE_ONLY=['error-explainer','stack-tracer','crash-analyst'];
 test('diagnosis-only roles and roles told not to change code have no file-write tools',()=>{const bad=[];for(const f of readdirSync(join(real,'agents'))){const t=readFileSync(join(real,'agents',f),'utf8');const n=f.slice(0,-3);const tools=(/^tools:(.*)$/m.exec(t)?.[1]||'').split(',').map(s=>s.trim());const noCode=/Do not[^\n]*\bchange code\b/.test(t)&&!/^description:.*\bcomment/m.test(t);if((DIAGNOSE_ONLY.includes(n)||noCode)&&tools.some(x=>['Edit','Write','NotebookEdit'].includes(x)))bad.push(n);}assert.deepStrictEqual(bad,[]);});

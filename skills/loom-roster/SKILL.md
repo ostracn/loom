@@ -76,11 +76,11 @@ Spawn a loom role instead of a generic agent when the job matches one row below.
 |---|---|---|
 | repro-builder | Use to build a minimal reproduction of a reported problem; to diagnose it use stack-tracer or error-explainer, to fix it use bugfixer. | Read, Grep, Glob, Edit, Write, Bash |
 | bisector | Use to find the single commit that introduced a regression, given a good and a bad revision and a repro command; for reading history only use history-digger. | Read, Grep, Glob, Edit, Write, Bash |
-| stack-tracer | Use to explain a stack trace frame by frame and point to the faulting line; for an error message without a trace use error-explainer. | Read, Grep, Glob, Edit, Write, Bash |
+| stack-tracer | Use to explain a stack trace frame by frame and point to the faulting line; for an error message without a trace use error-explainer. | Read, Grep, Glob, Bash |
 | flaky-hunter | Use to find why a test passes and fails intermittently; for a test that always fails use test-fixer. | Read, Grep, Glob, Edit, Write, Bash |
 | env-checker | Use to check that the environment and setup are correct (tool versions, env vars, services, paths); for config content changes use config-editor. | Read, Grep, Glob, Edit, Write, Bash |
-| error-explainer | Use to explain what an error message means and its likely cause; for a full stack trace use stack-tracer, to fix it use bugfixer. | Read, Grep, Glob, Edit, Write, Bash |
-| crash-analyst | Use to analyse crashes, core dumps and fatal exit logs; for ordinary exceptions use stack-tracer. | Read, Grep, Glob, Edit, Write, Bash |
+| error-explainer | Use to explain what an error message means and its likely cause; for a full stack trace use stack-tracer, to fix it use bugfixer. | Read, Grep, Glob, Bash |
+| crash-analyst | Use to analyse crashes, core dumps and fatal exit logs; for ordinary exceptions use stack-tracer. | Read, Grep, Glob, Bash |
 | leak-hunter | Use to find memory, handle or connection leaks by measuring growth over repeated work; for slow code without growth use perf-reviewer. | Read, Grep, Glob, Edit, Write, Bash |
 
 ## Writers
