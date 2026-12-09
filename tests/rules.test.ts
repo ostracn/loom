@@ -16,7 +16,7 @@ test('other agents are left alone', () => {
 
 test('the block is short and covers the rules', () => {
   expect(RULES.split('\n').length).toBeLessThanOrEqual(15)
-  for (const w of ['claims', 'loom_release', 'loom_send', 'read the file again', 'loom notice', 'loom_announce', 'loom_inbox']) expect(RULES.toLowerCase()).toContain(w.toLowerCase())
+  for (const w of ['claims', 'loom_release', 'loom_send', 'read the file again', 'loom notice', 'loom_post', 'loom_hive', 'loom_fork', 'loom_inbox']) expect(RULES.toLowerCase()).toContain(w.toLowerCase())
 })
 
 test('spawn hook: rules reach a loom role prompt, not a general one', async ($, on) => {

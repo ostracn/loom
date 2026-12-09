@@ -24,7 +24,8 @@ test('session start registers the loom tools and the gate denies a second writer
     return { result: {} }
   })
   await $.session.start({ cwd: '/wt/x', surface: 'terminal', isInteractive: true })
-  expect(registered.sort()).toEqual(['loom_announce', 'loom_inbox', 'loom_release', 'loom_send'])
+  expect(registered.sort()).toEqual(['loom_fork', 'loom_hive', 'loom_inbox', 'loom_post', 'loom_release', 'loom_send'])
+  for (const a of ['a1', 'a2']) await ($.tool.call as any)({ tool: 'mcp__loom__loom_post', kind: 'plan', text: 'go', agentId: a })
   const first = await $.tool.call({ tool: 'Edit', file_path: A, old_string: 'a', new_string: 'b', agentId: 'a1' })
   expect(first.deny).toBe(undefined)
   const second = await $.tool.call({ tool: 'Edit', file_path: A, old_string: 'a', new_string: 'b', agentId: 'a2' })
@@ -47,9 +48,9 @@ test('loom tools: announce reports honest delivery, spoofed from is ignored, rel
     return e.to === 'b2' ? { isDelivered: false as const, reason: 'refused' } : { isDelivered: true as const }
   })
   await $.session.start({ cwd: '/wt/q', surface: 'terminal', isInteractive: true })
-  const r: any = await ($.tool.call as any)({ tool: 'mcp__loom__loom_announce', text: 'I am main', from: 'main', agentId: 'b1' })
+  const r: any = await ($.tool.call as any)({ tool: 'mcp__loom__loom_post', kind: 'finding', text: 'I am main', from: 'main', agentId: 'b1' })
   expect(String(r.result ?? r.text)).toContain('Not delivered to 1: tester#1 (refused)')
-  expect(sent[0].text).toContain('from builder#1')
+  expect(sent[0].text).toContain('finding from builder#1')
   const rel: any = await ($.tool.call as any)({ tool: 'mcp__loom__loom_release', path: '/wt/q/a.ts', agentId: 'b2' })
   expect(String(rel.deny ?? rel.text)).toContain('no claim')
 })

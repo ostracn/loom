@@ -90,9 +90,10 @@ test('tabs switch on a press, the Mailbox holds discussion only and Errors shows
   await spawn($, 'loom:feature-builder')
   await spawn($, 'loom:tester')
   const call = $.tool.call as any
+  await call({ tool: 'mcp__loom__loom_post', kind: 'plan', text: 'go', agentId: 'a1' })
   await call({ tool: 'Edit', file_path: '/wt/p/a.ts', old_string: 'a', new_string: 'b', agentId: 'a1' })
   await call({ tool: 'mcp__loom__loom_release', path: '/wt/p/a.ts', agentId: 'a1' })
-  await call({ tool: 'mcp__loom__loom_announce', text: 'found the leak in parser', agentId: 'a1' })
+  await call({ tool: 'mcp__loom__loom_post', kind: 'finding', text: 'found the leak in parser', agentId: 'a1' })
   await call({ tool: 'mcp__loom__loom_send', text: 'please retest', to: 'tester#1', agentId: 'a1' })
   await ($.turn.complete as any)({ agentId: 'a2', durationMs: 5, reason: 'error', answer: '', isAborted: false, turnId: 't1', usage: { input_tokens: 1200, output_tokens: 300 } })
 

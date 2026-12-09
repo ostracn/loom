@@ -33,13 +33,14 @@ test('a denied tool call and the fail-closed fallback are counted as tool calls 
   on('tool.call', () => ({ result: {} }))
   await $.session.start({ cwd: '/wt/h', surface: 'terminal', isInteractive: true })
   const call = $.tool.call as any
+  for (const a of ['h1', 'h2']) await call({ tool: 'mcp__loom__loom_post', kind: 'plan', text: 'go', agentId: a })
   await call({ tool: 'Edit', file_path: '/wt/h/a.ts', agentId: 'h1' })
   const denied: any = await call({ tool: 'Edit', file_path: '/wt/h/a.ts', agentId: 'h2' })
   expect(denied.deny).toBeDefined()
   await ($.session.end as any)({ reason: 'exit', sessionId: 'SH' })
-  const tools = recs(w).filter(r => r.type === 'tool')
+  const tools = recs(w).filter(r => r.type === 'tool' && r.tool === 'Edit')
   expect(tools.map(r => [r.agentId, r.denied])).toEqual([['h1', false], ['h2', true]])
-  expect(recs(w).find(r => r.type === 'session').toolCalls).toBe(2)
+  expect(recs(w).find(r => r.type === 'session').toolCalls).toBe(4)
   expect(recs(w).filter(r => r.type === 'error' && r.kind === 'tool-error')).toEqual([])
 })
 

@@ -115,7 +115,7 @@ test('records hold ids, counts and durations only: no prompt, output or file tex
   await read(s, 'a1', f(X, 'a.ts'))
   await edit(s, 'a1', f(X, 'a.ts'), SECRET[2] + ' changed')
   await edit(s, 'a2', f(X, 'a.ts'), SECRET[2] + ' denied')
-  await s.g.message('a1', 'announce', {}, SECRET[0] + ' message text', async () => ({ isDelivered: true }))
+  await s.g.message('a1', 'post', {}, SECRET[0] + ' message text', async () => ({ isDelivered: true }))
   s.g.tel.turn({ agentId: 'a1', durationMs: 5, reason: 'answer', usage: usage(1, 1), answer: SECRET[1], prompt: SECRET[0] } as any)
   s.g.tel.turn({ agentId: 'a1', durationMs: 5, reason: 'refusal', refusal: { category: 'cat', explanation: SECRET[1] } } as any)
   s.g.bus.emit({ type: 'tool', agentId: 'a1', tool: 'Bash', ms: 1, isError: true })
