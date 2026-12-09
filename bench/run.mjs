@@ -100,6 +100,8 @@ function loomLog(dir) {
 
 function runClaude(prompt, dir, arm) {
   const a = ['-p', '--model', model, '--permission-mode', 'auto', '--output-format', 'json']
+  // -p loads claude.ai connector tools (~5k tokens/call) only when a plugin registers a tool; strict keeps both arms equal
+  a.push('--strict-mcp-config')
   if (arm === 'loom') a.push('--plugin-dir', plugin)
   return new Promise((resolve) => {
     const t0 = Date.now()

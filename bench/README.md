@@ -13,7 +13,7 @@ CLAUDE_CONFIG_DIR=<config dir> node bench/run.mjs --arm both --runs 5 --model ha
 - `--plugin <dir>` (default: repo root) picks the plugin checkout for the loom arm; `--label <name>` (default: the arm) names it in results, e.g. `--arm loom --plugin C:/old/loom --label loom-old`. Results group by label.
 - Each run copies the fixture's `repo/` to `<tmpdir>/loom-bench/<stamp>-<arm>-<i>`, commits it, and runs
   `claude -p --model <m> --permission-mode auto --output-format json` there. The loom arm adds `--plugin-dir <repo root>`.
-  The environment is passed through, so set `CLAUDE_CONFIG_DIR` to a sandbox profile. Real runs cost money.
+  The environment is passed through, so set `CLAUDE_CONFIG_DIR` to a sandbox profile. Real runs cost money. Both arms pass `--strict-mcp-config`: in `claude -p`, a plugin that registers any tool makes the session also load the account's claude.ai connector tools (~5k tokens per call) that a plain `-p` session does not load, so without the flag the loom arm pays for tools neither arm uses (interactive sessions load them either way).
 - Both arms get the same task (`TASK.md` of the fixture, three parallel subagents); only the named roles differ.
 
 ## What is measured
