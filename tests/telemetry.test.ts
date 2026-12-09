@@ -43,7 +43,7 @@ test('agent metrics: tools, claims, denies, messages, cost', async () => {
   const a = s.g.tel.metrics.agents.get('a1')!
   const b = s.g.tel.metrics.agents.get('a2')!
   expect(a.claims).toBe(1)
-  expect(b.deniedClaim).toBe(1)
+  expect(b.deniedStale).toBe(1)
   expect(a.toolCalls).toEqual({ Edit: 1, Bash: 1 })
   expect([a.toolErrors, a.toolMs]).toEqual([1, 100])
   expect([a.sent, b.received]).toEqual([1, 1])
@@ -113,6 +113,7 @@ test('records hold ids, counts and durations only: no prompt, output or file tex
   const L = logged(s)
   s.fs.set(f(X, 'a.ts'), SECRET[2]!)
   await read(s, 'a1', f(X, 'a.ts'))
+  await read(s, 'a2', f(X, 'a.ts'))
   await edit(s, 'a1', f(X, 'a.ts'), SECRET[2] + ' changed')
   await edit(s, 'a2', f(X, 'a.ts'), SECRET[2] + ' denied')
   await s.g.message('a1', 'post', {}, SECRET[0] + ' message text', async () => ({ isDelivered: true }))
@@ -264,6 +265,7 @@ test('writer: a throwing sink and an unserialisable record never throw into the 
 test('main conversation has its own metrics row and counts in the session totals', async () => {
   const s = sim([agent('a1', 'builder')])
   s.fs.set(f(X, 'a.ts'), 'x')
+  await read(s, 'main', f(X, 'a.ts'))
   await edit(s, 'a1', f(X, 'a.ts'), 'y')
   await edit(s, 'main', f(X, 'a.ts'), 'z')
   s.g.tel.turn({ agentId: undefined, durationMs: 10, reason: 'end_turn', usage: { input_tokens: 7, output_tokens: 3 } })

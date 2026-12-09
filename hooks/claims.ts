@@ -60,8 +60,3 @@ export class ClaimTable {
     for (const c of rows) this.m.set(key(c.worktree, c.path), { ...c })
   }
 }
-
-export function denyText(c: Claim, now: number): string {
-  const ago = Math.max(0, Math.round((now - c.lastWrite) / 1000))
-  return `loom: ${c.path} is claimed by ${c.instance} (last write ${ago}s ago). Do not edit it; message the holder with loom_send, wait for the claim to be released or idle out, or work on another file.`
-}
