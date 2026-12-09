@@ -121,6 +121,16 @@ export class Gate {
     }
   }
 
+  // Main wrote a contract test before any loom agent is live: post its path as a decision so the digest carries it.
+  async contract(e: CallInput, r: After): Promise<void> {
+    const raw = e.file_path
+    if (e.agentId !== undefined || !WRITE_TOOLS.has(e.tool) || typeof raw !== 'string' || r.deny !== undefined || r.isError === true) return
+    if (!/(^|[\\/])tests?[\\/]contract[^\\/]*$|\.contract\.test\.[^\\/]+$/.test(raw) || this.registry.live().some(x => x.id !== MAIN && x.isLoom)) return
+    try {
+      await this.post(undefined, { kind: 'decision', text: `Shared interface: ${raw}. Keep it green; do not change it.`, files: [raw] }, async () => ({ isDelivered: true }))
+    } catch {}
+  }
+
   // The claim and version key use the worktree that holds the file, which is not the agent's own when it edits across worktrees.
   private async target(e: CallInput) {
     const entry = this.registry.get(e.agentId)
