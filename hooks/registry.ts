@@ -87,9 +87,6 @@ export class AgentRegistry {
     return this.all().filter(e => e.isLive)
   }
 
-  peers(self: Entry): Entry[] {
-    return this.live().filter(e => e.id !== self.id && e.worktree === self.worktree)
-  }
 
   byInstance(s: string): Entry | undefined {
     return this.all().find(e => e.instance === s || e.id === s)
