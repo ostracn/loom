@@ -55,7 +55,7 @@ Speed (spawn to first tool, turn and tool p50/p95, post to first reply), cost (p
 - Subagent rows in the main chat are a one-line stub; results are still delivered.
 - Host-drawn rows loom cannot hide: the "N background agents launched" row with one line per agent, and the "Teammate @x finished" preview row for named teammates. loom adds one dim line per agent; details are in the pane (`/loom`).
 - Costs are estimates, derived from token counts and the engine's reported figures.
-- A claim is keyed by the worktree that holds the file. A subagent shares its parent's working directory unless it is spawned with worktree isolation, so notices follow the agent's own worktree.
+- A claim is keyed by the worktree that holds the file. A subagent shares its parent's working directory unless it is spawned with worktree isolation, so notices follow the agent's own worktree. Edit notices also reach agents editing the same path in another worktree of the repository.
 - An agent record in the log is a snapshot written at its report and rewritten if a later turn lands; the latest record per agent wins.
 
 ## License
