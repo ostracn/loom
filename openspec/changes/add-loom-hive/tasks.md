@@ -25,6 +25,6 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Smoke-run all 64 roles live, headless
-- [ ] 5.2 Interactive run: agents post plans, reply to each other, fork a child; screenshots of the pane; metrics read back
-- [ ] 5.3 README and e2e report
+- [x] 5.1 Smoke-run all 64 roles live, headless
+- [x] 5.2 Interactive run: agents post plans, reply to each other, fork a child; screenshots of the pane; metrics read back
+- [x] 5.3 README and e2e report

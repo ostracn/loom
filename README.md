@@ -28,9 +28,26 @@ From a marketplace (this repo carries `.claude-plugin/marketplace.json`):
 - **Roles:** spawn any `loom:<role>` subagent, for example `loom:feature-builder`, `loom:bugfixer`, `loom:unit-tester`. The `loom-roster` skill says which role fits which work and how to split work across instances without collisions.
 - **Logs:** each session writes JSONL records (turn, agent, tool, claim, deny, message, error, session) to `.loom/logs/` in the worktree. Records hold ids, counts and durations only, never prompts, output or file text. `.loom/` is added to `.git/info/exclude` at session start.
 
+## Hive
+
+Agents read the hive digest in their prompt and post a plan before any tool. Replies thread under the post they answer. Entries live in `.loom/hive/<session>.jsonl`, one file per session.
+
+## loom_fork
+
+Yes, a subagent can spawn a subagent: a role child or a fork of itself. Depth is bounded by the host's nesting cap `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`. The host refuses forks from teammates ("teammates cannot fork"); loom then retries once at top level, keeps the caller as parent in its own tree, and the depth cap stays in force.
+
+## Pane
+
+Tabs: 1 Swarm, 2 Hive, 3 Metrics, 4 Errors. `ctrl+x` then `Tab` focuses it.
+
+## Metrics
+
+Measured: spawn to first tool, turn and tool p50/p95, post to first reply, cost per agent, per changed file and per post, cache hit rate. Measured numbers are in `openspec/changes/add-loom-hive/e2e-report.md`.
+
 ## Known limits
 
 - Subagent rows in the main chat are a one-line stub; results are still delivered.
+- Host-drawn rows loom cannot hide: the "N background agents launched" row with one line per agent, and the "Teammate @x finished" preview row for named teammates. loom adds one dim line per agent; details are in the pane (`/loom`).
 - Costs are estimates, derived from token counts and the engine's reported figures.
 - A claim is keyed by the worktree that holds the file. A subagent shares its parent's working directory unless it is spawned with worktree isolation, so notices follow the agent's own worktree.
 - An agent record in the log is a snapshot written at its report and rewritten if a later turn lands; the latest record per agent wins.
