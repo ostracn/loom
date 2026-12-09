@@ -1,0 +1,6 @@
+{
+  "name": "loom",
+  "version": "0.1.0",
+  "description": "Coordination for parallel subagents: edit claims, file versions, messaging",
+  "types": "./types/index.d.ts"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "loom",
+  "description": "Loom: coordination for parallel Claude Code subagents",
+  "owner": {
+    "name": "OWNER"
+  },
+  "plugins": [
+    {
+      "name": "loom",
+      "source": "./",
+      "description": "Coordination for parallel subagents: edit claims, file versions, messaging"
+    }
+  ]
+}

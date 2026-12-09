@@ -1,0 +1,4 @@
+.playwright-cli/
+.claude-plugin/types/
+sandbox/
+node_modules/
