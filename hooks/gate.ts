@@ -153,7 +153,7 @@ export class Gate {
         this.bus.emit({ type: 'write', agentId: p.entry.id, instance: p.entry.instance, worktree: p.worktree, path: p.path, version: this.versions.version(p.key), ok: false })
         return
       }
-      const peers = this.registry.peers(p.entry).map(x => x.id)
+      const peers = this.inTree(p.worktree, p.entry.id)
       this.claims.touch(p.worktree, p.path, who(p.entry), this.io.now())
       if (p.isNew) this.notices.queueText(peers, `loom notice: ${p.entry.instance} claimed ${p.path}`)
       if (p.unversioned) {
@@ -183,21 +183,26 @@ export class Gate {
     return this.notices.flush(this.registry.get(agentId).id, this.versions)
   }
 
+  private inTree(worktree: string, exceptId: string): string[] {
+    return this.registry.live().filter(x => x.worktree === worktree && x.id !== exceptId).map(x => x.id)
+  }
+
   release(agentId: string | undefined, rawPath: string): { ok: true; text: string } | { ok: false; reason: string } {
     const entry = this.registry.get(agentId)
     const path = resolvePath(entry.cwd, rawPath)
-    const r = this.claims.release(entry.worktree, path, who(entry))
+    const worktree = this.claims.list().find(c => c.path === path)?.worktree ?? entry.worktree
+    const r = this.claims.release(worktree, path, who(entry))
     if (!r.ok) {
       this.bus.emit({ type: 'deny', kind: 'release', agentId: entry.id, instance: entry.instance, path, reason: r.reason })
       return { ok: false, reason: 'loom: ' + r.reason }
     }
-    this.afterRelease(entry, path, 'released')
+    this.afterRelease(entry, worktree, path, 'released')
     return { ok: true, text: `Released ${path}.` }
   }
 
-  private afterRelease(holder: Entry, path: string, reason: string) {
-    this.bus.emit({ type: 'release', worktree: holder.worktree, path, agentId: holder.id, instance: holder.instance, reason })
-    this.notices.queueText(this.registry.peers(holder).map(x => x.id), `loom notice: ${holder.instance} ${reason} ${path}`)
+  private afterRelease(holder: Entry, worktree: string, path: string, reason: string) {
+    this.bus.emit({ type: 'release', worktree, path, agentId: holder.id, instance: holder.instance, reason })
+    this.notices.queueText(this.inTree(worktree, holder.id), `loom notice: ${holder.instance} ${reason} ${path}`)
   }
 
   // Holder ended: every claim it still holds goes, and its worktree is told.
@@ -205,7 +210,7 @@ export class Gate {
     const held = this.claims.releaseAll(agentId)
     this.registry.markEnded(agentId, status)
     const entry = this.registry.get(agentId)
-    for (const c of held) this.afterRelease(entry, c.path, 'released (agent ended)')
+    for (const c of held) this.afterRelease(entry, c.worktree, c.path, 'released (agent ended)')
     return held.length
   }
 
@@ -214,7 +219,7 @@ export class Gate {
     for (const c of gone) {
       const h = this.registry.get(c.holderId)
       this.bus.emit({ type: 'release', worktree: c.worktree, path: c.path, agentId: c.holderId, instance: c.instance, reason: 'idle' })
-      this.notices.queueText(this.registry.live().filter(x => x.worktree === c.worktree && x.id !== h.id).map(x => x.id), `loom notice: claim on ${c.path} by ${c.instance} released (idle)`)
+      this.notices.queueText(this.inTree(c.worktree, h.id), `loom notice: claim on ${c.path} by ${c.instance} released (idle)`)
     }
     return gone.length
   }
