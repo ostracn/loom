@@ -72,7 +72,7 @@ test('/loom says the truth: opened, behind another pane, or waiting', async ($, 
     const r: any = await ($.command.run as any)({ command: 'loom', args: '' })
     return String(r.text ?? r.result?.text)
   }
-  expect(await run()).toBe('loom pane opened.')
+  expect(await run()).toBe('loom pane opened; ctrl+x tab to use it.')
   panes = [
     { id: 'diff', title: 'Diff', isShown: true, isFocused: false, isPlaced: true },
     { id: 'loom', title: 'loom', isShown: false, isFocused: false, isPlaced: true },
@@ -115,6 +115,9 @@ test('tabs switch on a press, the Mailbox holds discussion only and Errors shows
   const metrics = await texts(ui)
   expect(metrics).toContain('costs are estimates')
   expect(metrics).toContain('tester#1')
+
+  expect(metrics).toContain('main')
+  expect((await ui.find({ type: 'Button', text: /Metrics/ }))?.props?.hotkey ?? (await ui.find({ type: 'Button', text: /Metrics/ }))?.hotkey).toBe('3')
 
   await ui.press({ key: 'errors' })
   expect(await texts(ui)).toContain('turn-error')

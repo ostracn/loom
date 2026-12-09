@@ -111,7 +111,9 @@ export class Metrics {
 
   totals(now: number): SessionTotals {
     const subs = [...this.agents.values()].filter(a => a.id !== 'main')
-    const t = (f: (a: AgentM) => number) => sum(subs.map(f))
+    // Counters cover main too; cost stays subagents only (main's is mainCostUsd), `agents` counts subagents.
+    const all = [...this.agents.values()]
+    const t = (f: (a: AgentM) => number) => sum(all.map(f))
     return {
       agents: subs.length,
       spawnsByRole: { ...this.spawnsByRole },
@@ -124,7 +126,7 @@ export class Metrics {
       output: t(a => a.output),
       cacheRead: t(a => a.cacheRead),
       cacheWrite: t(a => a.cacheWrite),
-      costUsd: round(t(a => a.costUsd ?? 0)),
+      costUsd: round(sum(subs.map(a => a.costUsd ?? 0))),
       costUnknown: subs.some(a => a.costUnknown),
       toolCalls: t(a => sum(Object.values(a.toolCalls))),
       toolErrors: t(a => a.toolErrors),

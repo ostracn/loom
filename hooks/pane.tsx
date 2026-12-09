@@ -106,19 +106,19 @@ export function mailboxView(ui: { Box: any; Text: any }) {
 export function metricsView(ui: { Box: any; Text: any }) {
   const { Box, Text } = ui
   const t = gate.tel.metrics.totals(Date.now())
-  const per = [...gate.tel.metrics.agents.values()].filter(a => a.id !== MAIN)
+  const per = [...gate.tel.metrics.agents.values()]
   return (
     <Box flexDirection="column">
       <Text bold>Session (costs are estimates)</Text>
-      <Text>agents {t.agents}, peak concurrent {t.peakConcurrent}, wall {dur(t.wallMs)}</Text>
+      <Text>subagents {t.agents}, peak concurrent {t.peakConcurrent}, wall {dur(t.wallMs)}</Text>
       <Text>turns {t.turns}, steps {t.steps}, tool calls {t.toolCalls} ({t.toolErrors} errors)</Text>
       <Text>tokens in {tok(t.input)} out {tok(t.output)}, cache read {tok(t.cacheRead)} write {tok(t.cacheWrite)}</Text>
-      <Text>agents cost {cost(t.costUsd, t.costUnknown)}, main cost {cost(t.mainCostUsd, t.mainCostUnknown)}</Text>
+      <Text>subagents cost {cost(t.costUsd, t.costUnknown)}, main cost {cost(t.mainCostUsd, t.mainCostUnknown)}</Text>
       <Text>claims {t.claims}, denied {t.deniedClaim + t.deniedStale}, messages sent {t.sent}</Text>
-      <Text bold>{pad('instance', 20)}{pad('turns', 6)}{pad('in', 8)}{pad('out', 8)}{pad('tools', 7)}{pad('mean turn', 10)}est. cost</Text>
+      <Text bold>{pad('instance', 20)}{pad('turns', 6)}{pad('in', 8)}{pad('out', 8)}{pad('tools', 7)}{pad('denied', 7)}{pad('mean turn', 10)}est. cost</Text>
       {per.map(a => (
         <Text>
-          {pad(a.instance, 20)}{pad(String(a.turns), 6)}{pad(tok(a.input), 8)}{pad(tok(a.output), 8)}{pad(String(Object.values(a.toolCalls).reduce((x, y) => x + y, 0)), 7)}{pad(dur(gate.tel.metrics.turnMeanMs(a)), 10)}{cost(a.costUsd, a.costUnknown)}
+          {pad(a.instance, 20)}{pad(String(a.turns), 6)}{pad(tok(a.input), 8)}{pad(tok(a.output), 8)}{pad(String(Object.values(a.toolCalls).reduce((x, y) => x + y, 0)), 7)}{pad(String(a.deniedClaim + a.deniedStale), 7)}{pad(dur(gate.tel.metrics.turnMeanMs(a)), 10)}{cost(a.costUsd, a.costUnknown)}
         </Text>
       ))}
     </Box>
@@ -180,7 +180,7 @@ export const register: Register = on => {
       pane = (await $.ui.panes()).find((p: any) => p.id === PANE)
     } catch {}
     if (!pane?.isPlaced) return { text: 'loom: waiting: ' + (r?.reason ?? 'the pane is not drawn yet') }
-    if (pane.isShown) return { text: 'loom pane opened.' }
+    if (pane.isShown) return { text: 'loom pane opened; ctrl+x tab to use it.' }
     const front = (await $.ui.panes()).find((p: any) => p.isShown)
     return { text: 'loom pane opened behind ' + (front?.title ?? 'another pane') + '; switch pane tabs to bring it forward.' }
   })
@@ -198,7 +198,7 @@ export const register: Register = on => {
       <Box flexDirection="column">
         <Box flexDirection="row">
           {TABS.map(t => (
-            <Button key={t} onPress={() => select($, t)}>
+            <Button key={t} hotkey={String(TABS.indexOf(t) + 1)} onPress={() => select($, t)}>
               {(t === tab ? '[' + LABEL[t] + ']' : LABEL[t]) + (t === 'errors' && unseen > 0 ? ' (' + unseen + ')' : '') + '  '}
             </Button>
           ))}

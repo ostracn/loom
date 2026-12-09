@@ -176,7 +176,10 @@ export class Telemetry {
 
   session(u: SessionUsageLite | undefined): void {
     if (!u) return
-    if (u.cost) this.metrics.mainCost = u.cost
+    if (u.cost) {
+      this.metrics.mainCost = u.cost
+      this.metrics.setCost(this.agent(MAIN), u.cost)
+    }
     if (u.rateLimits) this.metrics.rateLimits = u.rateLimits.map(r => ({ kind: r.kind, percentUsed: r.percentUsed, resetsAt: r.resetsAt }))
   }
 

@@ -260,3 +260,21 @@ test('writer: a throwing sink and an unserialisable record never throw into the 
   await w.flush(true)
   expect(fails).toBeGreaterThan(0)
 })
+
+test('main conversation has its own metrics row and counts in the session totals', async () => {
+  const s = sim([agent('a1', 'builder')])
+  s.fs.set(f(X, 'a.ts'), 'x')
+  await edit(s, 'a1', f(X, 'a.ts'), 'y')
+  await edit(s, 'main', f(X, 'a.ts'), 'z')
+  s.g.tel.turn({ agentId: undefined, durationMs: 10, reason: 'end_turn', usage: { input_tokens: 7, output_tokens: 3 } })
+  s.g.tel.session({ cost: { usd: 0.5 } })
+  const m = s.g.tel.metrics.agents.get('main')!
+  expect([m.instance, m.turns, m.input, m.deniedClaim + m.deniedStale, m.costUsd]).toEqual(['main', 1, 7, 1, 0.5])
+  const t = s.g.tel.summary()
+  expect(t.deniedClaim + t.deniedStale).toBe(1)
+  expect(t.turns).toBe(1)
+  expect(t.input).toBe(7)
+  expect(t.claims).toBe(1)
+  expect(t.agents).toBe(1)
+  expect(t.spawnsByRole).toEqual({ builder: 1 })
+})
