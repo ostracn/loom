@@ -19,9 +19,7 @@ jobs:
       - name: Commitlint
         if: github.event_name == 'pull_request'
         run: npx commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }}
-      # continue-on-error: the CLI may need auth on CI; to be confirmed on the first run
       - name: Claude plugin validate and test
-        continue-on-error: true
         run: |
           npm i -g @anthropic-ai/claude-code
           claude plugin validate .
