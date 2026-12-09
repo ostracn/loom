@@ -31,6 +31,8 @@ export class LogWriter {
   private dirty = false
   private last = -Infinity
   private chain: Promise<void> = Promise.resolve()
+  private closed = new Map<number, string>()
+  private unwritten = new Set<number>()
 
   constructor(private d: LogDeps) {}
 
@@ -49,19 +51,22 @@ export class LogWriter {
   }
 
   private closePart(): void {
-    this.enqueue(this.lines.join(''), this.part)
-    this.part++
+    const p = this.part++
+    const text = this.lines.join('')
+    this.closed.set(p, text)
     this.lines = []
     this.bytes = 0
     this.dirty = false
+    this.enqueue(text, p)
   }
 
   private enqueue(text: string, part: number): void {
     const t = this.d.target()
-    if (!t) return
+    if (!t) return void (part < this.part && this.unwritten.add(part))
     const path = `${t.dir}/${t.sessionId}.${part}.jsonl`
-    this.chain = this.chain.then(() => this.d.write(path, text)).catch(err => {
-      this.dirty = true
+    this.chain = this.chain.then(() => this.d.write(path, text)).then(() => void this.closed.delete(part), err => {
+      if (part === this.part) this.dirty = true
+      else this.unwritten.add(part)
       this.fail(err)
     })
   }
@@ -69,8 +74,13 @@ export class LogWriter {
   flush(force: boolean): Promise<void> {
     try {
       const now = this.d.now()
-      if (this.dirty && this.d.target() && (force || now - this.last >= (this.d.minMs ?? 1000))) {
+      if ((this.dirty || this.unwritten.size) && this.d.target() && (force || now - this.last >= (this.d.minMs ?? 1000))) {
         this.last = now
+        for (const p of [...this.unwritten]) {
+          this.unwritten.delete(p)
+          this.enqueue(this.closed.get(p) ?? '', p)
+        }
+        if (!this.dirty) return this.chain
         this.dirty = false
         this.enqueue(this.lines.join(''), this.part)
       }
