@@ -117,7 +117,7 @@ test('tabs switch on a press, the Mailbox holds discussion only and Errors shows
   expect(metrics).toContain('tester#1')
 
   expect(metrics).toContain('main')
-  expect((await ui.find({ type: 'Button', text: /Metrics/ }))?.props?.hotkey ?? (await ui.find({ type: 'Button', text: /Metrics/ }))?.hotkey).toBe('3')
+  expect(((await ui.find({ type: 'Button', text: /Metrics/ })) as any)?.props?.hotkey).toBe('3')
 
   await ui.press({ key: 'errors' })
   expect(await texts(ui)).toContain('turn-error')
