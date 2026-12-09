@@ -30,6 +30,16 @@ CLAUDE_CONFIG_DIR=<config dir> node bench/run.mjs --arm both --runs 5 --model ha
 
 Per-run user-turn counts are also in the json (`agentUserTurns`).
 
+## Results (2026-12-09, Haiku, 6 runs per arm, medians, --strict-mcp-config)
+
+| fixture | pass plain / loom | cost $ plain -> loom | wall s plain -> loom | main turns | agent model calls |
+|---|---|---|---|---|---|
+| shop | 1.00 / 1.00 | 0.0201 -> 0.0219 (+9%) | 59.6 -> 60.4 (+1%) | 7 -> 2 | 12.5 -> 14 |
+| contract | 1.00 / 1.00 | 0.0199 -> 0.0234 (+18%) | 56.6 -> 65.6 (+16%) | 3 -> 2 | 14 -> 15 |
+| shared | 1.00 / 1.00 | 0.0200 -> 0.0222 (+11%) | 49.0 -> 55.7 (+14%) | 2 -> 2 | 15.5 -> 17 |
+
+Plain subagents pass all 14 acceptance tests on every fixture, so loom has no correctness to win here. The agents now cost about the same in both arms (contract: cache writes 35.1k vs 34.4k tokens per run). The remaining gap is main's fixed context: the listing of 64 roles goes with every main call (contract: +8.8k cache-write and +44k cache-read tokens per run).
+
 ## Reading it
 
 Results go to `bench/results/<stamp>.json` and `.md`: mean and median per arm, then one row per run.

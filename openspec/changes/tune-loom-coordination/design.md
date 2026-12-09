@@ -17,15 +17,18 @@
 - Tools by role (measured): main is not offered loom's tools, and each role's tool set lives in hooks/role-tools.ts (generated, checked by check:roles) and is enforced by a tool.offer hook, so the agent listing no longer prints 64 tool lists. Main's fixed context with loom fell from about 34.2k to 22.6k tokens, against plain's 18.0k.
 - Benchmark fairness: in claude -p, a mod that registers any tool makes the session also load the account's claude.ai connector tools (about 5k tokens a call) that a plain -p session does not load. The bench passes --strict-mcp-config to both arms. Interactive sessions load the connectors either way.
 
-## Results (2026-12-09, Haiku, 6 runs per arm, medians, same batch)
+## Results (2026-12-09, Haiku, 6 runs per arm, medians, same batch per fixture)
 
 | fixture | pass plain/loom | cost plain -> loom | wall s plain -> loom | main turns plain -> loom |
 |---|---|---|---|---|
-| shop (separate files) | 1.00 / 1.00 | 0.0201 -> 0.0219 (+9%) | 59.6 -> 60.4 (+1%) | 7.0 -> 2.0 |
-| contract (agents agree on an interface) | 1.00 / 1.00 | 0.0184 -> 0.0230 (+25%) | 45.9 -> 59.0 (+29%) | 3.5 -> 2.0 |
-| shared (all edit one file) | 1.00 / 1.00 | 0.0186 -> 0.0231 (+24%) | 51.4 -> 58.4 (+14%) | 6.5 -> 2.0 |
+| shop (separate files) | 1.00 / 1.00 | 0.0201 -> 0.0219 (+9%) | 59.6 -> 60.4 (+1%) | 7 -> 2 |
+| contract (agents agree on an interface) | 1.00 / 1.00 | 0.0199 -> 0.0234 (+18%) | 56.6 -> 65.6 (+16%) | 3 -> 2 |
+| shared (all edit one file) | 1.00 / 1.00 | 0.0200 -> 0.0222 (+11%) | 49.0 -> 55.7 (+14%) | 2 -> 2 |
 
-Against the acceptance rule (correctness equal or better, no more than 10% worse on turns, wall time or cost): shop passes; contract and shared fail on cost and wall time. Plain subagents score 14/14 on all three, so loom has no correctness to win at this size; on the two coordination fixtures its agents make 15 to 22 model calls against plain's 12 to 17, spent reading notices and re-reading files.
+- Stale check on anchored edits (measured): on shared, the stale deny fired 0 to 5 times per run on Edit calls, and agent calls rose with it (13 to 30). Plain agents doing the same edits never hit the host's stale error and passed. Now only a whole-file Write is refused; an Edit goes through with a notice. Shared cost went from +24% to +11%.
+- What is left: per run, loom's subagents use about the same tokens as plain's (contract: cache writes 35.1k vs 34.4k). The gap is main: +8.8k cache-write and +44k cache-read tokens a run, the 64-role listing sent with each main call. agent.offer cannot keep a type out of the listing and still let it be spawned, so closing it means fewer or shorter role descriptions.
+
+Against the acceptance rule (correctness equal or better, no more than 10% worse on turns, wall time or cost): shop passes. Shared is just over on cost (+11%) and wall (+14%). Contract fails on cost and wall time.
 
 ## Risks
 

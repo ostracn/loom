@@ -17,5 +17,6 @@
 - [x] 3.3 Auto-plan on spawn and fork, shorter rules, benchmark prompt stays in the current directory
 - [x] 3.2 Benchmark in bench/ comparing loom with plain subagents on correctness, turns, wall time and cost (shop, contract, shared fixtures; --strict-mcp-config for both arms)
 - [x] 3.4 Advisory claims, contract-first main guidance, tools offered by role
-- [ ] 3.5 Meet the acceptance rule on the contract and shared fixtures (open: cost +24-25%, wall +14-29%)
+- [x] 3.7 Stale deny only for whole-file Write; Edit gets a notice
+- [ ] 3.5 Meet the acceptance rule on the contract and shared fixtures (open: contract cost +18%, wall +16%; shared +11%, +14%; the cause is the 64-role listing on main)
 - [ ] 3.6 A fixture where plain subagents fail, so loom can show a correctness gain
