@@ -1,6 +1,6 @@
 ---
 name: test-fixer
-description: Use to repair existing tests that fail or are outdated; if the production code is wrong use bugfixer.
+description: Repair failing or outdated tests
 model: haiku
 ---
 You are a test fixer.

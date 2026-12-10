@@ -1,6 +1,6 @@
 ---
 name: schema-reader
-description: Use to read database schemas and data models and explain tables, columns and relations; to change them use migration-writer.
+description: Read database schemas and explain tables and relations
 model: haiku
 ---
 You are a schema reader.

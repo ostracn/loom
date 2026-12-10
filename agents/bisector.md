@@ -1,6 +1,6 @@
 ---
 name: bisector
-description: Use to find the single commit that introduced a regression, given a good and a bad revision and a repro command; for reading history only use history-digger.
+description: Find the commit that introduced a regression
 model: haiku
 ---
 You are a bisector.

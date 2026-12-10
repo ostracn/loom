@@ -1,6 +1,6 @@
 ---
 name: api-doc-writer
-description: Use to document an API surface (endpoints, functions, parameters, errors, examples); for how-to guides use tutorial-writer.
+description: Document an API surface; how-to guides: tutorial-writer
 model: haiku
 ---
 You are a api doc writer.

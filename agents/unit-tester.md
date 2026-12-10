@@ -1,6 +1,6 @@
 ---
 name: unit-tester
-description: Use to write unit tests for one module in isolation; for modules working together use integration-tester.
+description: Write unit tests for one module in isolation
 model: haiku
 ---
 You are a unit tester.

@@ -1,6 +1,6 @@
 ---
 name: changelog-writer
-description: Use to add entries to a changelog from commits or a diff, grouped by change type; for user-facing release notes use release-noter.
+description: Add changelog entries from commits; notes: release-noter
 model: haiku
 ---
 You are a changelog writer.

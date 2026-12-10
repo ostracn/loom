@@ -1,6 +1,6 @@
 ---
 name: flaky-hunter
-description: Use to find why a test passes and fails intermittently; for a test that always fails use test-fixer.
+description: Find why a test passes and fails intermittently
 model: haiku
 ---
 You are a flaky hunter.

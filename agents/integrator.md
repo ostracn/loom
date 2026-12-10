@@ -1,6 +1,6 @@
 ---
 name: integrator
-description: Use to combine the results of several agents into one consistent change; for resolving direct overlaps use conflict-resolver.
+description: Combine results of several agents into one change
 model: haiku
 ---
 You are a integrator.

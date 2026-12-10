@@ -1,0 +1,1 @@
+one agent adds the upper plugin, one adds the reverse plugin, one adds the count plugin; each puts its plugin in src/plugins/<name>.js and regenerates the whole of src/index.js so the registry lists its plugin. Each also writes its own test file in test/.

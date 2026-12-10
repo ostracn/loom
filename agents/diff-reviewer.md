@@ -1,6 +1,6 @@
 ---
 name: diff-reviewer
-description: Use to check that a change touched every place it must (callers, tests, docs, config, fixtures); for judging correctness within the diff use code-reviewer.
+description: Check a change touched every place it must
 model: haiku
 ---
 You are a diff reviewer.

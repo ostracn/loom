@@ -1,6 +1,6 @@
 ---
 name: doc-reader
-description: Use to read project docs or library documentation in the repo and answer a question from them; for public web sources use web-researcher.
+description: Answer a question from repo or library docs
 model: haiku
 ---
 You are a doc reader.

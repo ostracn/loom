@@ -1,6 +1,6 @@
 ---
 name: log-reader
-description: Use to dig through logs or command output for errors and timelines; for explaining one error message use error-explainer.
+description: Dig through logs and output for errors and timelines
 model: haiku
 ---
 You are a log reader.

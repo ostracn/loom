@@ -1,6 +1,6 @@
 ---
 name: error-explainer
-description: Use to explain what an error message means and its likely cause; for a full stack trace use stack-tracer, to fix it use bugfixer.
+description: Explain an error message and its likely cause
 model: haiku
 ---
 You are a error explainer.

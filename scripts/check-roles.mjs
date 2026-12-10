@@ -4,7 +4,7 @@ const WRITE=['Edit','Write','Bash','NotebookEdit'];const FILES=['Edit','Write','
 export function check(root,expected=64,map=ROLE_TOOLS){const e=[];const roles=loadRoles(join(root,'agents'));
 const fam=Object.fromEntries(Object.entries(FAMILIES).flatMap(([f,ids])=>ids.map(i=>[i,f])));
 const seen=new Set();
-for(const r of roles){for(const k of['name','description','model'])if(!r[k])e.push(r.file+': missing '+k);
+for(const r of roles){for(const k of['name','description','model'])if(!r[k])e.push(r.file+': missing '+k);if(r.description&&r.description.length>60)e.push(r.file+': description over 60 chars');
 if(r.tools)e.push(r.file+': tools belong in scripts/role-tools.mjs, not frontmatter');if(r.name&&!map[r.name]?.length)e.push(r.name+': no tools in scripts/role-tools.mjs');
 if(r.name){if(seen.has(r.name))e.push('duplicate name '+r.name);seen.add(r.name);
 const noCode=/Do not[^\n]*\bchange code\b/.test(readFileSync(join(root,'agents',r.file),'utf8'))&&!/\bcomment/.test(r.description||'');const own=map[r.name]||[];const has=own.filter(t=>FILES.includes(t));if(noCode&&has.length)e.push(r.name+': body says do not change code but has '+has.join(','));

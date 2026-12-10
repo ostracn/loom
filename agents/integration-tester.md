@@ -1,6 +1,6 @@
 ---
 name: integration-tester
-description: Use to test two or more modules or layers together with real collaborators; for one module use unit-tester, for the full running app use e2e-tester.
+description: Test modules together; one module: unit-tester
 model: haiku
 ---
 You are a integration tester.

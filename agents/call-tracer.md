@@ -1,6 +1,6 @@
 ---
 name: call-tracer
-description: Use to trace callers and callees of a function and how a value flows through them; for just locating a definition use code-searcher.
+description: Trace callers/callees and value flow; locate: code-searcher
 model: haiku
 ---
 You are a call tracer.

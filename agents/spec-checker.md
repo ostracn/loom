@@ -1,6 +1,6 @@
 ---
 name: spec-checker
-description: Use to check code against a written spec, plan or task list and report gaps; for checking that work was really done use verifier.
+description: Check code against a spec or plan; done-ness: verifier
 model: haiku
 ---
 You are a spec checker.

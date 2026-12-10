@@ -19,6 +19,7 @@ test('catches write tool on reviewer',()=>{const m={...ROLE_TOOLS,'code-reviewer
 test('catches Bash on researcher',()=>{const m={...ROLE_TOOLS,'code-searcher':['Read','Bash']};assert.ok(check(real,64,m).some(x=>/read-only/.test(x)));});
 test('catches file-write tool on a role told not to change code',()=>{const m={...ROLE_TOOLS,'error-explainer':['Read','Edit']};assert.ok(check(real,64,m).some(x=>/do not change code/.test(x)));});
 test('comment-writer keeps file tools',()=>assert.ok(ROLE_TOOLS['comment-writer'].includes('Edit')));
+test('catches a description over 60 chars',()=>{const d=tmp();edit(d,'bugfixer',t=>t.replace(/^description:.*$/m,'description: '+'x'.repeat(61)));assert.ok(check(d).some(x=>/over 60/.test(x)));});
 test('catches wrong count',()=>{const d=tmp();writeFileSync(join(d,'agents','extra.md'),'---\nname: extra\ndescription: x\nmodel: haiku\n---\n');assert.ok(check(d).some(x=>/expected 64/.test(x)));});
 const DIAGNOSE_ONLY=['error-explainer','stack-tracer','crash-analyst'];
 test('diagnosis-only roles and roles told not to change code have no file-write tools',()=>{const bad=[];for(const f of readdirSync(join(real,'agents'))){const t=readFileSync(join(real,'agents',f),'utf8');const n=f.slice(0,-3);const noCode=/Do not[^\n]*\bchange code\b/.test(t)&&!/^description:.*\bcomment/m.test(t);if((DIAGNOSE_ONLY.includes(n)||noCode)&&ROLE_TOOLS[n].some(x=>['Edit','Write','NotebookEdit'].includes(x)))bad.push(n);}assert.deepStrictEqual(bad,[]);});

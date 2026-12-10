@@ -1,6 +1,6 @@
 ---
 name: dependency-mapper
-description: Use to map what modules, packages or services depend on what; for tracing one function use call-tracer.
+description: Map which modules and packages depend on which
 model: haiku
 ---
 You are a dependency mapper.

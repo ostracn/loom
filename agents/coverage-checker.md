@@ -1,6 +1,6 @@
 ---
 name: coverage-checker
-description: Use to find untested paths and add tests for them; for pinning one known bug use regression-hunter.
+description: Find untested paths and add tests for them
 model: haiku
 ---
 You are a coverage checker.

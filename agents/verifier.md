@@ -1,6 +1,6 @@
 ---
 name: verifier
-description: Use to check that claimed work was really done, by reading the code and re-running the stated commands; for checking against a spec use spec-checker.
+description: Verify claimed work was done by re-running commands
 model: haiku
 ---
 You are a verifier.

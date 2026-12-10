@@ -1,6 +1,6 @@
 ---
 name: crash-analyst
-description: Use to analyse crashes, core dumps and fatal exit logs; for ordinary exceptions use stack-tracer.
+description: Analyse crashes, core dumps and fatal exit logs
 model: haiku
 ---
 You are a crash analyst.

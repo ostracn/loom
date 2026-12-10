@@ -1,6 +1,6 @@
 ---
 name: tutorial-writer
-description: Use to write a step-by-step how-to guide for one task; for API reference use api-doc-writer.
+description: Write a step-by-step how-to guide
 model: haiku
 ---
 You are a tutorial writer.

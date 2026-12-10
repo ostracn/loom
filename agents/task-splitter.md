@@ -1,6 +1,6 @@
 ---
 name: task-splitter
-description: Use to divide a plan into parallel tasks that touch disjoint files so agents do not collide; for ordering and dependencies use planner.
+description: Split a plan into parallel tasks on disjoint files
 model: haiku
 ---
 You are a task splitter.

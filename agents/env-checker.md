@@ -1,6 +1,6 @@
 ---
 name: env-checker
-description: Use to check that the environment and setup are correct (tool versions, env vars, services, paths); for config content changes use config-editor.
+description: Check environment setup: versions, env vars, services
 model: haiku
 ---
 You are a env checker.

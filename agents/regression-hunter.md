@@ -1,6 +1,6 @@
 ---
 name: regression-hunter
-description: Use to write a test that pins a bug that was just fixed; for general coverage gaps use coverage-checker.
+description: Write a test that pins a bug just fixed
 model: haiku
 ---
 You are a regression hunter.

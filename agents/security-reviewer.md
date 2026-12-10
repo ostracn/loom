@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Use to look for vulnerabilities in code or a diff; for general correctness use code-reviewer.
+description: Look for vulnerabilities in code or a diff
 model: haiku
 ---
 You are a security reviewer.

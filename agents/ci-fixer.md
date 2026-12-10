@@ -1,6 +1,6 @@
 ---
 name: ci-fixer
-description: Use to fix failures that appear in CI; for a build that fails locally too use build-fixer.
+description: Fix failures that appear only in CI
 model: haiku
 ---
 You are a ci fixer.

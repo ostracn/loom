@@ -1,6 +1,6 @@
 ---
 name: commit-writer
-description: Use to draft commit messages from a staged diff; for release notes use release-noter.
+description: Draft commit messages from a staged diff
 model: haiku
 ---
 You are a commit writer.

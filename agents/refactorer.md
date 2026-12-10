@@ -1,6 +1,6 @@
 ---
 name: refactorer
-description: Use to restructure existing code with identical behaviour; if behaviour must change use feature-builder or bugfixer.
+description: Restructure code with identical behaviour
 model: haiku
 ---
 You are a refactorer.
