@@ -47,3 +47,13 @@ Loom is better only if pass rate is equal or higher and cost, wall time and mode
 With few runs the spread is large: compare medians, and use at least 5 runs per arm before concluding.
 Cost and turns include the coordinating main agent; compare agent model calls to see where extra turns come from.
 The shop fixture's traps (duplicate skus in one order, all-or-nothing orders) only pass if the agents agree on a contract.
+
+## Results (2026-12-10, Haiku, 6 runs per arm, medians, after shortening role descriptions to 60 chars)
+
+| fixture | pass plain / loom | cost $ plain -> loom | wall s plain -> loom |
+|---|---|---|---|
+| contract | 1.00 / 1.00 | 0.0185 -> 0.0208 (+12%) | 53.5 -> 60.2 (+13%) |
+| shared | 1.00 / 1.00 | 0.0175 -> 0.0204 (+17%) | 46.9 -> 76.5 (+63%) |
+| clobber | 1.00 / 1.00 | 0.0195 -> ~0.0226 (+16%) | 47.5 -> ~56.6 (+19%) |
+
+Same-day control on shared with the previous build (long descriptions): cost 0.0221, wall 72.9. Shorter descriptions cut loom's cost by about 8% there; the slower wall time today is not from this change. In clobber, plain subagents did not lose each other's work (8/8 in all 6 runs), so it shows no correctness gain yet.
