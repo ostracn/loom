@@ -19,4 +19,4 @@
 - [x] 3.4 Advisory claims, contract-first main guidance, tools offered by role
 - [x] 3.7 Stale deny only for whole-file Write; Edit gets a notice
 - [ ] 3.5 Meet the acceptance rule on the contract and shared fixtures (open: contract cost +18%, wall +16%; shared +11%, +14%; the cause is the 64-role listing on main)
-- [ ] 3.6 A fixture where plain subagents fail, so loom can show a correctness gain
+- [ ] 3.6 A fixture where plain subagents fail, so loom can show a correctness gain (tried: clobber, plain passed 6/6 on 2026-12-10)

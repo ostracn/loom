@@ -1,6 +1,6 @@
 ---
 name: repro-builder
-description: Use to build a minimal reproduction of a reported problem; to diagnose it use stack-tracer or error-explainer, to fix it use bugfixer.
+description: Build a minimal reproduction of a reported problem
 model: haiku
 ---
 You are a repro builder.

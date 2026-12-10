@@ -1,6 +1,6 @@
 ---
 name: comment-writer
-description: Use to add short why-comments where intent is not obvious from code; do not use it to document an API, use api-doc-writer.
+description: Add short why-comments to code; API docs: api-doc-writer
 model: haiku
 ---
 You are a comment writer.

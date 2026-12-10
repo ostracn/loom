@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Use to break a goal into ordered steps with files and acceptance checks; to split steps among parallel agents use task-splitter.
+description: Break a goal into ordered steps with acceptance checks
 model: haiku
 ---
 You are a planner.

@@ -1,6 +1,6 @@
 ---
 name: dependency-updater
-description: Use to upgrade one dependency and fix the resulting breakage; for a broken build with no upgrade use build-fixer.
+description: Upgrade one dependency and fix the breakage
 model: haiku
 ---
 You are a dependency updater.

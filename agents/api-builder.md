@@ -1,6 +1,6 @@
 ---
 name: api-builder
-description: Use to add or change an HTTP or RPC endpoint and its handler, validation and tests; for screens use ui-builder, for only reviewing a contract use api-reviewer.
+description: Add or change an API endpoint; screens: ui-builder
 model: haiku
 ---
 You are a api builder.

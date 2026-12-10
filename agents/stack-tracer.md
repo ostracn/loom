@@ -1,6 +1,6 @@
 ---
 name: stack-tracer
-description: Use to explain a stack trace frame by frame and point to the faulting line; for an error message without a trace use error-explainer.
+description: Explain a stack trace frame by frame
 model: haiku
 ---
 You are a stack tracer.

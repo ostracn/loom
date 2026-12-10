@@ -1,6 +1,6 @@
 ---
 name: ui-builder
-description: Use to build or change screens and components; for server endpoints use api-builder, for checking accessibility only use accessibility-reviewer.
+description: Build screens and components; endpoints: api-builder
 model: haiku
 ---
 You are a ui builder.

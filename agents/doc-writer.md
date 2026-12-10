@@ -1,6 +1,6 @@
 ---
 name: doc-writer
-description: Use to write or update documentation for a change in the repo; for the README specifically use readme-writer, for API reference use api-doc-writer.
+description: Write or update docs for a change; README: readme-writer
 model: haiku
 ---
 You are a doc writer.

@@ -9,7 +9,7 @@ CLAUDE_CONFIG_DIR=<config dir> node bench/run.mjs --arm both --runs 5 --model ha
 ```
 
 - `--arm loom|plain|both` (default both), `--runs N` per arm (default 1), `--model` (default haiku), `--concurrency` (default 2).
-- `--fixture shop|contract|shared` (default shop): which `bench/fixtures/<name>/` to run. Each holds `repo/` (copied to the run dir, includes `TASK.md`), `hidden/` (acceptance tests) and `split.txt` (how the prompt splits the work across three subagents). `shop` is easy (plain subagents usually pass everything). `contract` leaves the event names, payload and bus API between `events.js`, `orders.js` and `report.js` to the agents, so it only passes if they agree on an interface. `shared` has all three agents edit one file, src/cart.js, and agree on the unspecified signatures of `applyDiscount` and `applyTax`.
+- `--fixture shop|contract|shared|clobber` (default shop): which `bench/fixtures/<name>/` to run. Each holds `repo/` (copied to the run dir, includes `TASK.md`), `hidden/` (acceptance tests) and `split.txt` (how the prompt splits the work across three subagents). `shop` is easy (plain subagents usually pass everything). `contract` leaves the event names, payload and bus API between `events.js`, `orders.js` and `report.js` to the agents, so it only passes if they agree on an interface. `shared` has all three agents edit one file, src/cart.js, and agree on the unspecified signatures of `applyDiscount` and `applyTax`. `clobber` has three agents each add a plugin and regenerate the whole of src/index.js, so a plain agent writing from a stale read can drop the others' plugins (8 acceptance tests).
 - `--plugin <dir>` (default: repo root) picks the plugin checkout for the loom arm; `--label <name>` (default: the arm) names it in results, e.g. `--arm loom --plugin C:/old/loom --label loom-old`. Results group by label.
 - Each run copies the fixture's `repo/` to `<tmpdir>/loom-bench/<stamp>-<arm>-<i>`, commits it, and runs
   `claude -p --model <m> --permission-mode auto --output-format json` there. The loom arm adds `--plugin-dir <repo root>`.
@@ -47,3 +47,13 @@ Loom is better only if pass rate is equal or higher and cost, wall time and mode
 With few runs the spread is large: compare medians, and use at least 5 runs per arm before concluding.
 Cost and turns include the coordinating main agent; compare agent model calls to see where extra turns come from.
 The shop fixture's traps (duplicate skus in one order, all-or-nothing orders) only pass if the agents agree on a contract.
+
+## Results (2026-12-10, Haiku, 6 runs per arm, medians, after shortening role descriptions to 60 chars)
+
+| fixture | pass plain / loom | cost $ plain -> loom | wall s plain -> loom |
+|---|---|---|---|
+| contract | 1.00 / 1.00 | 0.0185 -> 0.0208 (+12%) | 53.5 -> 60.2 (+13%) |
+| shared | 1.00 / 1.00 | 0.0175 -> 0.0204 (+17%) | 46.9 -> 76.5 (+63%) |
+| clobber | 1.00 / 1.00 | 0.0195 -> ~0.0226 (+16%) | 47.5 -> ~56.6 (+19%) |
+
+Same-day control on shared with the previous build (long descriptions): cost 0.0221, wall 72.9. Shorter descriptions cut loom's cost by about 8% there; the slower wall time today is not from this change. In clobber, plain subagents did not lose each other's work (8/8 in all 6 runs), so it shows no correctness gain yet.

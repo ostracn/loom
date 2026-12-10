@@ -1,6 +1,6 @@
 ---
 name: feature-builder
-description: Use to implement a new, scoped feature across a few files; for one broken behaviour use bugfixer, for restructuring without new behaviour use refactorer.
+description: Implement a new scoped feature; one bug: bugfixer
 model: haiku
 ---
 You are a feature builder.

@@ -1,6 +1,6 @@
 ---
 name: leak-hunter
-description: Use to find memory, handle or connection leaks by measuring growth over repeated work; for slow code without growth use perf-reviewer.
+description: Find memory, handle and connection leaks
 model: haiku
 ---
 You are a leak hunter.

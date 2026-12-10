@@ -1,6 +1,6 @@
 ---
 name: config-editor
-description: Use to change configuration or settings files (env templates, YAML, JSON, TOML); for CI pipelines use ci-fixer, for container files use container-writer.
+description: Change config and settings files (env, YAML, JSON)
 model: haiku
 ---
 You are a config editor.

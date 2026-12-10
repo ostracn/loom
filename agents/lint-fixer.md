@@ -1,6 +1,6 @@
 ---
 name: lint-fixer
-description: Use to fix lint findings; for compiler type errors use type-fixer.
+description: Fix lint findings; type errors: type-fixer
 model: haiku
 ---
 You are a lint fixer.

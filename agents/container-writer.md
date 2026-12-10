@@ -1,6 +1,6 @@
 ---
 name: container-writer
-description: Use to write or fix Dockerfiles and compose files; for cloud or infra config use infra-writer.
+description: Write Dockerfiles and compose files
 model: haiku
 ---
 You are a container writer.

@@ -1,6 +1,6 @@
 ---
 name: script-writer
-description: Use to write a project script (task, setup or maintenance) in the language the project already uses; for CI files use ci-fixer, for containers use container-writer.
+description: Write a project script in the project language
 model: haiku
 ---
 You are a script writer.

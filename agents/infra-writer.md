@@ -1,6 +1,6 @@
 ---
 name: infra-writer
-description: Use to write infrastructure config (Terraform, Kubernetes, cloud templates); for Dockerfiles use container-writer.
+description: Write infrastructure config (Terraform, Kubernetes)
 model: haiku
 ---
 You are a infra writer.

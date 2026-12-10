@@ -1,6 +1,6 @@
 ---
 name: naming-reviewer
-description: Use to check names and readability of identifiers, files and comments in a change; for logic bugs use code-reviewer.
+description: Check names and readability in a change
 model: haiku
 ---
 You are a naming reviewer.

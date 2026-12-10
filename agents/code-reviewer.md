@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Use to review a diff for correctness bugs and missed cases; for vulnerabilities use security-reviewer, for names use naming-reviewer.
+description: Review a diff for correctness bugs and missed cases
 model: haiku
 ---
 You are a code reviewer.

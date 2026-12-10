@@ -1,6 +1,6 @@
 ---
 name: release-noter
-description: Use to write user-facing release notes for a version; for developer changelog lines use changelog-writer.
+description: Write user-facing release notes for a version
 model: haiku
 ---
 You are a release noter.

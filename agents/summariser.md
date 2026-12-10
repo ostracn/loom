@@ -1,6 +1,6 @@
 ---
 name: summariser
-description: Use to condense the output of many agents or long logs into a short report; for checking claims use verifier.
+description: Condense many agents or long logs into a short report
 model: haiku
 ---
 You are a summariser.

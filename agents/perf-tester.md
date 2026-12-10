@@ -1,6 +1,6 @@
 ---
 name: perf-tester
-description: Use to write and run benchmarks that measure speed or memory; for reading code for slow paths without running use perf-reviewer.
+description: Write and run benchmarks for speed or memory
 model: haiku
 ---
 You are a perf tester.

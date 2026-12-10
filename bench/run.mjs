@@ -24,7 +24,7 @@ const labelOpt = opt('label', null)
 const conc = Number(opt('concurrency', 2))
 const arms = armOpt === 'both' ? ['plain', 'loom'] : [armOpt]
 if (!['loom', 'plain', 'both'].includes(armOpt) || !(runs > 0) || !(conc > 0)) {
-  console.error('usage: node bench/run.mjs --arm loom|plain|both --runs N --model haiku --concurrency 2 --fixture shop|contract')
+  console.error('usage: node bench/run.mjs --arm loom|plain|both --runs N --model haiku --concurrency 2 --fixture shop|contract|shared|clobber')
   process.exit(2)
 }
 const cfg = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')

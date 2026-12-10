@@ -1,6 +1,6 @@
 ---
 name: perf-reviewer
-description: Use to read code for slow paths (N+1 queries, quadratic loops, blocking calls) without running it; to measure use perf-tester.
+description: Read code for slow paths; measuring: perf-tester
 model: haiku
 ---
 You are a perf reviewer.

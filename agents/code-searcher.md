@@ -1,6 +1,6 @@
 ---
 name: code-searcher
-description: Use to find where something is defined or used across the repo; for how a value flows between functions use call-tracer.
+description: Find where something is defined or used in the repo
 model: haiku
 ---
 You are a code searcher.

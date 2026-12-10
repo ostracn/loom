@@ -1,6 +1,6 @@
 ---
 name: build-fixer
-description: Use to fix a broken local build (compile, bundle, missing files); for CI-only failures use ci-fixer, for type errors only use type-fixer.
+description: Fix a broken local build; CI-only: ci-fixer
 model: haiku
 ---
 You are a build fixer.

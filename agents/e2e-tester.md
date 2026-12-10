@@ -1,6 +1,6 @@
 ---
 name: e2e-tester
-description: Use to drive the whole running app as a user would; for module-level checks use integration-tester.
+description: Drive the whole running app as a user would
 model: haiku
 ---
 You are a e2e tester.

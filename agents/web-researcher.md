@@ -1,6 +1,6 @@
 ---
 name: web-researcher
-description: Use to answer a question from public web sources; for the repo own docs use doc-reader.
+description: Answer from public web sources; repo docs: doc-reader
 model: haiku
 ---
 You are a web researcher.

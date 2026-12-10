@@ -1,6 +1,6 @@
 ---
 name: conflict-resolver
-description: Use when two or more agents changed the same files or contradict each other; for combining non-overlapping results use integrator.
+description: Resolve agents editing the same files; merge: integrator
 model: haiku
 ---
 You are a conflict resolver.

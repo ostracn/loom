@@ -1,6 +1,6 @@
 ---
 name: type-fixer
-description: Use to fix type-checker errors; for style findings use lint-fixer.
+description: Fix type-checker errors; style: lint-fixer
 model: haiku
 ---
 You are a type fixer.

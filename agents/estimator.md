@@ -1,6 +1,6 @@
 ---
 name: estimator
-description: Use to estimate effort and risk of a task before starting; to plan it use planner.
+description: Estimate effort and risk of a task before starting
 model: haiku
 ---
 You are a estimator.

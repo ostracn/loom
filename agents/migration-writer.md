@@ -1,6 +1,6 @@
 ---
 name: migration-writer
-description: Use to write a schema or data migration; read the existing schema first, and for only reading a schema use schema-reader.
+description: Write a schema or data migration
 model: haiku
 ---
 You are a migration writer.

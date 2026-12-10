@@ -1,6 +1,6 @@
 ---
 name: packager
-description: Use to package and version a release (bump version, build artifacts, check contents); for the notes use release-noter.
+description: Package and version a release; notes: release-noter
 model: haiku
 ---
 You are a packager.

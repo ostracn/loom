@@ -1,6 +1,6 @@
 ---
 name: cleaner
-description: Use to find dead code, unused exports, stray files and leftovers from a change; for restructuring use refactorer.
+description: Find dead code and leftovers; restructuring: refactorer
 model: haiku
 ---
 You are a cleaner.
